@@ -125,12 +125,23 @@ jobs:
 
   publish:
     needs: build
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist-all
           merge-multiple: true
+
+      - name: Fail if no installers were uploaded
+        run: |
+          if [ "$(ls -A dist-all 2>/dev/null | wc -l)" -gt 0 ]; then
+            echo "Found installer artifacts:"
+            ls -la dist-all
+          else
+            echo "dist-all is empty; no platform produced installers"
+            exit 1
+          fi
 
       - name: Generate SHA256SUMS
         run: |
