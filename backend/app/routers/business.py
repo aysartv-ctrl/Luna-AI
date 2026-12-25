@@ -1,0 +1,265 @@
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from app.auth import require_auth
+from app.database import get_db
+from app.models import BusinessNote, BusinessTask, Customer, Debt, InventoryItem, Transaction
+from app.schemas import (
+    BusinessNoteIn,
+    BusinessNoteOut,
+    BusinessTaskIn,
+    BusinessTaskOut,
+    CustomerIn,
+    CustomerOut,
+    DebtIn,
+    DebtOut,
+    FinancialSummary,
+    InventoryIn,
+    InventoryOut,
+    TransactionIn,
+    TransactionOut,
+)
+from app.services.business import export_csv, financial_summary
+
+
+router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(require_auth)])
+
+
+def _get_or_404(db: Session, model, item_id: int):
+    item = db.get(model, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Record not found")
+    return item
+
+
+@router.get("/summary", response_model=FinancialSummary)
+def summary(db: Session = Depends(get_db)) -> dict:
+    return financial_summary(db)
+
+
+@router.get("/transactions", response_model=list[TransactionOut])
+def list_transactions(db: Session = Depends(get_db)) -> list[Transaction]:
+    return db.query(Transaction).order_by(Transaction.id.desc()).all()
+
+
+@router.post("/transactions", response_model=TransactionOut)
+def create_transaction(payload: TransactionIn, db: Session = Depends(get_db)) -> Transaction:
+    item = Transaction(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/transactions/{item_id}")
+def delete_transaction(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, Transaction, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/debts", response_model=list[DebtOut])
+def list_debts(db: Session = Depends(get_db)) -> list[Debt]:
+    return db.query(Debt).order_by(Debt.id.desc()).all()
+
+
+@router.post("/debts", response_model=DebtOut)
+def create_debt(payload: DebtIn, db: Session = Depends(get_db)) -> Debt:
+    item = Debt(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/debts/{item_id}", response_model=DebtOut)
+def update_debt(item_id: int, payload: DebtIn, db: Session = Depends(get_db)) -> Debt:
+    item = _get_or_404(db, Debt, item_id)
+    for key, value in payload.model_dump().items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/debts/{item_id}")
+def delete_debt(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, Debt, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/customers", response_model=list[CustomerOut])
+def list_customers(db: Session = Depends(get_db)) -> list[Customer]:
+    return db.query(Customer).order_by(Customer.id.desc()).all()
+
+
+@router.post("/customers", response_model=CustomerOut)
+def create_customer(payload: CustomerIn, db: Session = Depends(get_db)) -> Customer:
+    item = Customer(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/customers/{item_id}", response_model=CustomerOut)
+def update_customer(item_id: int, payload: CustomerIn, db: Session = Depends(get_db)) -> Customer:
+    item = _get_or_404(db, Customer, item_id)
+    for key, value in payload.model_dump().items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/customers/{item_id}")
+def delete_customer(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, Customer, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/inventory", response_model=list[InventoryOut])
+def list_inventory(db: Session = Depends(get_db)) -> list[InventoryItem]:
+    return db.query(InventoryItem).order_by(InventoryItem.id.desc()).all()
+
+
+@router.post("/inventory", response_model=InventoryOut)
+def create_inventory(payload: InventoryIn, db: Session = Depends(get_db)) -> InventoryItem:
+    item = InventoryItem(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/inventory/{item_id}", response_model=InventoryOut)
+def update_inventory(item_id: int, payload: InventoryIn, db: Session = Depends(get_db)) -> InventoryItem:
+    item = _get_or_404(db, InventoryItem, item_id)
+    for key, value in payload.model_dump().items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/inventory/{item_id}")
+def delete_inventory(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, InventoryItem, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/tasks", response_model=list[BusinessTaskOut])
+def list_tasks(db: Session = Depends(get_db)) -> list[BusinessTask]:
+    return db.query(BusinessTask).order_by(BusinessTask.id.desc()).all()
+
+
+@router.post("/tasks", response_model=BusinessTaskOut)
+def create_task(payload: BusinessTaskIn, db: Session = Depends(get_db)) -> BusinessTask:
+    item = BusinessTask(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/tasks/{item_id}", response_model=BusinessTaskOut)
+def update_task(item_id: int, payload: BusinessTaskIn, db: Session = Depends(get_db)) -> BusinessTask:
+    item = _get_or_404(db, BusinessTask, item_id)
+    for key, value in payload.model_dump().items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/tasks/{item_id}")
+def delete_task(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, BusinessTask, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/notes", response_model=list[BusinessNoteOut])
+def list_notes(db: Session = Depends(get_db)) -> list[BusinessNote]:
+    return db.query(BusinessNote).order_by(BusinessNote.id.desc()).all()
+
+
+@router.post("/notes", response_model=BusinessNoteOut)
+def create_note(payload: BusinessNoteIn, db: Session = Depends(get_db)) -> BusinessNote:
+    item = BusinessNote(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/notes/{item_id}", response_model=BusinessNoteOut)
+def update_note(item_id: int, payload: BusinessNoteIn, db: Session = Depends(get_db)) -> BusinessNote:
+    item = _get_or_404(db, BusinessNote, item_id)
+    for key, value in payload.model_dump().items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/notes/{item_id}")
+def delete_note(item_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    db.delete(_get_or_404(db, BusinessNote, item_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/export.csv")
+def export_business_csv(db: Session = Depends(get_db)) -> Response:
+    rows = []
+    for item in db.query(Transaction).all():
+        rows.append(
+            {
+                "type": item.kind,
+                "name": item.category,
+                "amount": item.amount,
+                "status": "",
+                "details": item.description,
+            }
+        )
+    for item in db.query(Debt).all():
+        rows.append(
+            {
+                "type": f"debt:{item.direction}",
+                "name": item.name,
+                "amount": item.amount,
+                "status": item.status,
+                "details": item.notes,
+            }
+        )
+    for item in db.query(Customer).all():
+        rows.append(
+            {
+                "type": "customer",
+                "name": item.name,
+                "amount": item.balance,
+                "status": "",
+                "details": item.notes,
+            }
+        )
+    for item in db.query(InventoryItem).all():
+        rows.append(
+            {
+                "type": "inventory",
+                "name": item.name,
+                "amount": item.quantity,
+                "status": item.sku,
+                "details": f"cost={item.unit_cost};price={item.unit_price}",
+            }
+        )
+    body = export_csv(rows, ["type", "name", "amount", "status", "details"])
+    return Response(
+        content=body,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="luna-business.csv"'},
+    )

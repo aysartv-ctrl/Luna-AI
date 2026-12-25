@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "highlight.js/styles/github-dark.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --color-navy-950: #03050a;
+  --color-navy-900: #07111f;
+  --color-navy-800: #0b1628;
+  --color-navy-700: #12203a;
+  --color-electric: #2ea8ff;
+  --color-electric-soft: #7cc8ff;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: #f4f7fb;
+  color: #102033;
+}
+
+.dark body,
+html.dark body {
+  background: #03050a;
+  color: #e8eef8;
+}
+
+.markdown-body pre {
+  overflow-x: auto;
+  border-radius: 0.75rem;
+}
+
+.markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.markdown-body p {
+  margin: 0.5rem 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5rem 0 0.5rem 1.25rem;
+}
+
+.markdown-body a {
+  color: #2ea8ff;
+}

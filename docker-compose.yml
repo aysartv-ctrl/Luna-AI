@@ -1,0 +1,18 @@
+services:
+  luna:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: sqlite:////app/data/luna.db
+      DATA_DIR: /app/data
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - luna-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  luna-data:
