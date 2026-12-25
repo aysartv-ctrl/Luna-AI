@@ -5,23 +5,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.models import UsageRecord
-
-
-COST_PER_1K = {
-    "gpt-4o-mini": (0.00015, 0.0006),
-    "gpt-4o": (0.0025, 0.01),
-    "gpt-4.1-mini": (0.0004, 0.0016),
-    "gpt-4.1": (0.002, 0.008),
-    "claude-3-5-haiku-latest": (0.0008, 0.004),
-    "claude-3-5-sonnet-latest": (0.003, 0.015),
-    "claude-3-7-sonnet-latest": (0.003, 0.015),
-    "gemini-2.0-flash": (0.0001, 0.0004),
-    "gemini-1.5-flash": (0.000075, 0.0003),
-    "gemini-1.5-pro": (0.00125, 0.005),
-    "grok-2-latest": (0.002, 0.01),
-    "grok-2": (0.002, 0.01),
-    "luna-demo": (0.0, 0.0),
-}
+from app.pricing import rates_per_1m
 
 
 def estimate_tokens(text: str) -> int:
@@ -31,8 +15,8 @@ def estimate_tokens(text: str) -> int:
 
 
 def estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    prompt_rate, completion_rate = COST_PER_1K.get(model, (0.0005, 0.0015))
-    return round((prompt_tokens / 1000) * prompt_rate + (completion_tokens / 1000) * completion_rate, 6)
+    prompt_rate, completion_rate = rates_per_1m(model)
+    return round((prompt_tokens / 1_000_000) * prompt_rate + (completion_tokens / 1_000_000) * completion_rate, 8)
 
 
 def record_usage(

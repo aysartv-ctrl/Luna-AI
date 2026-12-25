@@ -32,7 +32,7 @@ def test_encrypt_round_trip():
 
 @respx.mock
 def test_openai_stream_and_usage(client):
-    client.put("/api/providers/openai", json={"api_key": "sk-test", "default_model": "gpt-4o-mini"})
+    client.put("/api/providers/openai", json={"api_key": "sk-test", "default_model": "gpt-6.2-sol"})
     sse = (
         'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n'
         'data: {"choices":[{"delta":{"content":"from OpenAI"}}]}\n\n'
@@ -42,7 +42,7 @@ def test_openai_stream_and_usage(client):
     with client.stream(
         "POST",
         "/api/chat/stream",
-        json={"message": "Hi", "provider": "openai", "model": "gpt-4o-mini"},
+        json={"message": "Hi", "provider": "openai", "model": "gpt-6.2-sol"},
     ) as response:
         events = collect_sse(response)
     text = "".join(payload["text"] for name, payload in events if name == "token")
@@ -62,7 +62,7 @@ def test_provider_auth_error_falls_back_to_demo(client):
     with client.stream(
         "POST",
         "/api/chat/stream",
-        json={"message": "Need a fallback", "provider": "openai", "model": "gpt-4o-mini"},
+        json={"message": "Need a fallback", "provider": "openai", "model": "gpt-6.2-sol"},
     ) as response:
         events = collect_sse(response)
     text = "".join(payload["text"] for name, payload in events if name == "token")
@@ -73,10 +73,10 @@ def test_provider_auth_error_falls_back_to_demo(client):
 
 @respx.mock
 def test_anthropic_gemini_grok_ollama_and_compatible_adapters(client):
-    client.put("/api/providers/anthropic", json={"api_key": "anth-key", "default_model": "claude-3-5-haiku-latest"})
-    client.put("/api/providers/gemini", json={"api_key": "gem-key", "default_model": "gemini-2.0-flash"})
-    client.put("/api/providers/grok", json={"api_key": "xai-key", "default_model": "grok-2-latest"})
-    client.put("/api/providers/ollama", json={"base_url": "http://ollama.test", "default_model": "llama3.2"})
+    client.put("/api/providers/anthropic", json={"api_key": "anth-key", "default_model": "claude-haiku-5-5"})
+    client.put("/api/providers/gemini", json={"api_key": "gem-key", "default_model": "gemini-3.1-flash-lite"})
+    client.put("/api/providers/grok", json={"api_key": "xai-key", "default_model": "grok-4.3"})
+    client.put("/api/providers/ollama", json={"base_url": "http://ollama.test", "default_model": "qwen3.5:9b"})
     client.put(
         "/api/providers/openai_compatible",
         json={"base_url": "http://compat.test/v1", "api_key": "compat", "default_model": "custom"},
@@ -102,10 +102,10 @@ def test_anthropic_gemini_grok_ollama_and_compatible_adapters(client):
     )
 
     cases = [
-        ("anthropic", "claude-3-5-haiku-latest", "Claude says hi"),
-        ("gemini", "gemini-2.0-flash", "Gemini says hi"),
-        ("grok", "grok-2-latest", "Grok says hi"),
-        ("ollama", "llama3.2", "Ollama says hi"),
+        ("anthropic", "claude-haiku-5-5", "Claude says hi"),
+        ("gemini", "gemini-3.1-flash-lite", "Gemini says hi"),
+        ("grok", "grok-4.3", "Grok says hi"),
+        ("ollama", "qwen3.5:9b", "Ollama says hi"),
         ("openai_compatible", "custom", "Compat says hi"),
     ]
     for provider, model, expected in cases:

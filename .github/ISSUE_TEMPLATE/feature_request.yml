@@ -1,0 +1,32 @@
+name: Feature Request
+description: Suggest an improvement for Luna AI.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target area
+      options:
+        - Chat / Demo Mode
+        - Providers / Cost Tracking
+        - Memory
+        - Business Tools
+        - Agents
+        - Security
+        - Desktop
+        - Documentation
+    validations:
+      required: true

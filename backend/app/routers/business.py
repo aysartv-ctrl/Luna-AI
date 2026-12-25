@@ -135,9 +135,22 @@ def list_inventory(db: Session = Depends(get_db)) -> list[InventoryItem]:
     return db.query(InventoryItem).order_by(InventoryItem.id.desc()).all()
 
 
+def _reject_duplicate_sku(db: Session, sku: str, item_id: int | None = None) -> None:
+    cleaned = sku.strip()
+    if not cleaned:
+        return
+    query = db.query(InventoryItem).filter(InventoryItem.sku == cleaned)
+    if item_id is not None:
+        query = query.filter(InventoryItem.id != item_id)
+    if query.first() is not None:
+        raise HTTPException(status_code=409, detail=f"SKU '{cleaned}' already exists")
+
+
 @router.post("/inventory", response_model=InventoryOut)
 def create_inventory(payload: InventoryIn, db: Session = Depends(get_db)) -> InventoryItem:
+    _reject_duplicate_sku(db, payload.sku)
     item = InventoryItem(**payload.model_dump())
+    item.sku = payload.sku.strip()
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -147,8 +160,10 @@ def create_inventory(payload: InventoryIn, db: Session = Depends(get_db)) -> Inv
 @router.patch("/inventory/{item_id}", response_model=InventoryOut)
 def update_inventory(item_id: int, payload: InventoryIn, db: Session = Depends(get_db)) -> InventoryItem:
     item = _get_or_404(db, InventoryItem, item_id)
+    _reject_duplicate_sku(db, payload.sku, item_id)
     for key, value in payload.model_dump().items():
         setattr(item, key, value)
+    item.sku = payload.sku.strip()
     db.commit()
     db.refresh(item)
     return item
@@ -256,6 +271,26 @@ def export_business_csv(db: Session = Depends(get_db)) -> Response:
                 "details": item.notes,
             }
         )
+    for item in db.query(Sale).all():
+        rows.append(
+            {
+                "type": "sale",
+                "name": item.item_name,
+                "amount": f"{item.total:.2f}",
+                "status": item.currency,
+                "details": f"qty={item.quantity};price={item.unit_price}",
+            }
+        )
+    for item in db.query(Supplier).all():
+        rows.append(
+            {
+                "type": "supplier",
+                "name": item.name,
+                "amount": f"{item.balance:.2f}",
+                "status": item.currency,
+                "details": item.notes,
+            }
+        )
     for item in db.query(InventoryItem).all():
         rows.append(
             {
@@ -278,7 +313,7 @@ def export_business_csv(db: Session = Depends(get_db)) -> Response:
 def pnl(db: Session = Depends(get_db)) -> dict:
     personality = get_personality(db)
     data = profit_and_loss(db)
-    data["currency"] = normalize_currency(personality.currency)
+    data["currency"] = data.get("base_currency") or normalize_currency(personality.base_currency or personality.currency)
     return data
 
 

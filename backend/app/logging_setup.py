@@ -9,8 +9,11 @@ import re
 SECRET_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key|authorization|bearer|token|secret|password)\s*[:=]\s*([^\s,;]+)"),
     re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
-    re.compile(r"sk-[A-Za-z0-9]{10,}"),
-    re.compile(r"xai-[A-Za-z0-9]{10,}"),
+    re.compile(r"sk-[A-Za-z0-9_-]{10,}"),
+    re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),
+    re.compile(r"xai-[A-Za-z0-9_-]{10,}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
 ]
 
 

@@ -81,7 +81,12 @@ class Personality(Base):
     fallback_providers: Mapped[str] = mapped_column(Text, default="demo")
     context_token_limit: Mapped[int] = mapped_column(Integer, default=6000)
     memory_retention_days: Mapped[int] = mapped_column(Integer, default=0)
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
+    base_currency: Mapped[str] = mapped_column(String(8), default="XCD")
+    fx_mode: Mapped[str] = mapped_column(String(32), default="FIXED_PEG")
+    usd_to_xcd_peg: Mapped[float] = mapped_column(Float, default=2.70)
+    usd_to_xcd_buy: Mapped[float] = mapped_column(Float, default=2.67)
+    usd_to_xcd_sell: Mapped[float] = mapped_column(Float, default=2.7169)
 
 
 class ProviderConfig(Base):
@@ -117,7 +122,7 @@ class Transaction(Base):
     category: Mapped[str] = mapped_column(String(80), default="general")
     description: Mapped[str] = mapped_column(String(300), default="")
     occurred_on: Mapped[str] = mapped_column(String(20), default="")
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -144,7 +149,7 @@ class Customer(Base):
     balance: Mapped[float] = mapped_column(Float, default=0.0)
     notes: Mapped[str] = mapped_column(Text, default="")
     account_code: Mapped[str] = mapped_column(String(40), default="")
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -352,7 +357,7 @@ class Supplier(Base):
     phone: Mapped[str] = mapped_column(String(40), default="")
     balance: Mapped[float] = mapped_column(Float, default=0.0)
     notes: Mapped[str] = mapped_column(Text, default="")
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -365,7 +370,7 @@ class Sale(Base):
     quantity: Mapped[float] = mapped_column(Float, default=1.0)
     unit_price: Mapped[float] = mapped_column(Float, default=0.0)
     total: Mapped[float] = mapped_column(Float, default=0.0)
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
     sold_on: Mapped[str] = mapped_column(String(20), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -378,7 +383,7 @@ class Invoice(Base):
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"), nullable=True)
     customer_name: Mapped[str] = mapped_column(String(120), default="")
     status: Mapped[str] = mapped_column(String(20), default="draft")
-    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    currency: Mapped[str] = mapped_column(String(8), default="XCD")
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

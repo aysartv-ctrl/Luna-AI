@@ -95,7 +95,7 @@ export function BusinessPage() {
       </div>
       {pnl && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
-          <p className="text-sm text-slate-500">Profit and loss ({pnl.currency})</p>
+          <p className="text-sm text-slate-500">Profit and loss ({pnl.currency === 'XCD' ? 'EC$' : 'US$'} · peg 1 USD = 2.70 XCD)</p>
           <p className="text-xl font-semibold">{pnl.gross_profit.toFixed(2)} · sales {pnl.sales_total.toFixed(2)}</p>
         </div>
       )}

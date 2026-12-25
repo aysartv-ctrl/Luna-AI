@@ -127,10 +127,13 @@ export function ChatPage() {
   }
 
   async function onAttach(fileList: FileList | null) {
-    if (!fileList?.[0]) return
+    if (!fileList?.length) return
     try {
-      const uploaded = (await uploadFile(fileList[0])) as Attachment
-      setAttachments((current) => [...current, uploaded])
+      const uploaded: Attachment[] = []
+      for (const file of Array.from(fileList)) {
+        uploaded.push((await uploadFile(file)) as Attachment)
+      }
+      setAttachments((current) => [...current, ...uploaded])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
     }
@@ -342,7 +345,18 @@ export function ChatPage() {
         <form onSubmit={(event) => void onSubmit(event)} className="border-t border-slate-200 p-4 dark:border-navy-700">
           {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
           {attachments.length > 0 && (
-            <p className="mb-2 text-xs text-slate-500">Attached: {attachments.map((item) => item.original_name).join(', ')}</p>
+            <div className="mb-2 flex flex-wrap gap-2 text-xs text-slate-500">
+              {attachments.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="rounded-full border border-slate-200 px-2 py-1 dark:border-navy-700"
+                  onClick={() => setAttachments((current) => current.filter((entry) => entry.id !== item.id))}
+                >
+                  {item.original_name} ×
+                </button>
+              ))}
+            </div>
           )}
           {editingId && <p className="mb-2 text-xs text-electric">Editing a previous message. Sending will regenerate later replies.</p>}
           <div className="flex flex-wrap items-end gap-2">
@@ -352,6 +366,7 @@ export function ChatPage() {
                 type="file"
                 className="hidden"
                 accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.gif,.webp"
+                multiple
                 onChange={(event) => void onAttach(event.target.files)}
               />
             </label>

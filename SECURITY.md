@@ -17,13 +17,18 @@ Please report vulnerabilities privately to the repository owner. Do not include 
 - **Prompt injection guards**: Chat and agents reject or refuse common override phrases such as attempts to bypass approval or reveal hidden instructions.
 - **File and workspace access**: Uploads are type/size/magic-byte checked. Agent file tools stay inside the workspace root and cannot read `.env`, database files, or the encryption key.
 - **Logging**: Secrets are redacted from logs. Provider errors do not include request headers.
-- **Dependencies**: CI runs `pip-audit` against `requirements.txt`.
+- **Dependencies**: CI runs `pip-audit` against `requirements.txt` and the frontend runs `npm audit`.
+- **Headers**: Responses set `nosniff`, `DENY` framing, `no-referrer`, and a same-origin CSP.
+- **SQLite**: WAL mode, foreign keys, `busy_timeout=5000`, and `secure_delete=ON`.
 
 ## Remaining limitations
 
 - SQLite application data is not encrypted at rest. Protect the host and backups.
+- Provider keys use Fernet authenticated encryption. The key encryption key lives in `LUNA_ENCRYPTION_KEY` or a `0600` file outside the database, not in an OS keyring.
+- Session passwords use PBKDF2-SHA256 rather than Argon2id.
 - The encryption key file on disk can decrypt stored API keys if an attacker can read both files.
 - Session auth is a local account system, not a hosted identity provider.
+- The default development bind used in docs is `127.0.0.1`. Binding to `0.0.0.0` is an operator choice and should only be done with auth enabled.
 - Live provider calls send conversation text to the selected third-party API.
 - Agents can read workspace files allowed by the sandbox; they do not get a general shell.
 - Pillow 13.0.0 currently has advisory `GHSA-rr9w-vmjp-9cg9` with no fixed release at audit time. CI ignores that advisory until an upstream fix is published.

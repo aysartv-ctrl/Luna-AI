@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.models import Conversation, Memory, Message, Personality, utcnow
 
 
-TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
+TOKEN_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
 CATEGORY_HINTS = {
     "preference": ("prefer", "like", "dislike", "favorite"),
     "business": ("invoice", "customer", "inventory", "sale", "expense", "debt"),
@@ -68,19 +68,30 @@ def _cosine(left: dict[str, float], right: dict[str, float]) -> float:
     return dot / (left_norm * right_norm)
 
 
+def _tf_vector(tokens: list[str]) -> dict[str, float]:
+    counts: dict[str, float] = {}
+    for token in tokens:
+        counts[token] = counts.get(token, 0.0) + 1.0
+    return counts
+
+
 def semantic_search(memories: list[Memory], query: str, limit: int) -> list[tuple[float, Memory]]:
     if not memories or limit <= 0:
         return []
-    docs = [tokenize(f"{item.content} {item.tags} {item.category}") for item in memories]
     query_tokens = tokenize(query)
-    vectors = _tfidf_vectors([*docs, query_tokens])
-    query_vector = vectors[-1]
-    scored = [(_cosine(vector, query_vector), memory) for vector, memory in zip(vectors[:-1], memories)]
+    query_set = set(query_tokens)
+    scored: list[tuple[float, Memory]] = []
+    for memory in memories:
+        doc_tokens = tokenize(f"{memory.content} {memory.tags} {memory.category}")
+        overlap = len(query_set & set(doc_tokens))
+        cosine = _cosine(_tf_vector(doc_tokens), _tf_vector(query_tokens))
+        score = overlap + cosine
+        scored.append((score, memory))
     scored.sort(key=lambda item: (item[0], item[1].updated_at), reverse=True)
     return scored[:limit]
 
 
-def retrieve_relevant_memories(db: Session, query: str, limit: int) -> list[Memory]:
+def retrieve_relevant_memories(db: Session, query: str, limit: int, fallback: bool = True) -> list[Memory]:
     apply_retention(db)
     if limit <= 0:
         return []
@@ -88,10 +99,12 @@ def retrieve_relevant_memories(db: Session, query: str, limit: int) -> list[Memo
     if not memories:
         return []
     scored = semantic_search(memories, query, limit)
-    selected = [memory for score, memory in scored if score > 0.02][:limit]
+    selected = [memory for score, memory in scored if score > 0][:limit]
     if selected:
         return selected
-    return [memory for _, memory in scored[: min(limit, 3)]]
+    if fallback and not query.strip():
+        return [memory for _, memory in scored[: min(limit, 3)]]
+    return []
 
 
 def find_duplicate(db: Session, content: str) -> Memory | None:
@@ -101,7 +114,7 @@ def find_duplicate(db: Session, content: str) -> Memory | None:
         return exact
     memories = db.query(Memory).all()
     scored = semantic_search(memories, content, 1)
-    if scored and scored[0][0] >= 0.92:
+    if scored and scored[0][0] >= 1.92:
         return scored[0][1]
     return None
 

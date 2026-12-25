@@ -20,6 +20,8 @@ FastAPI  /api  + static frontend
 
 - `app/providers` — OpenAI, Anthropic, Gemini, Grok, Ollama, OpenAI-compatible, and Demo Mode
 - `app/services/chat.py` — streaming, fallback, context windows, usage recording
+- `app/pricing.py` — verified Dec 2026 model catalog, per-1M rates, and fallback chains
+- `app/services/currency.py` — XCD/USD conversion with a configurable 2.70 peg
 - `app/services/memory.py` — short-term conversation context and TF-IDF semantic search
 - `app/services/agents.py` — multi-step local tool pipelines, approval gates, recovery
 - `app/crypto.py` — Fernet encryption for stored API keys

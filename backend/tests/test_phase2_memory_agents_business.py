@@ -147,7 +147,7 @@ def test_session_auth_setup_and_login(client, monkeypatch):
 
     settings = get_settings()
     monkeypatch.setattr(settings, "luna_auth_required", True)
-    setup = client.post("/api/auth/setup", json={"username": "owner", "password": "correct-horse"})
+    setup = client.post("/api/auth/setup", json={"username": "owner", "password": "correct-horse-battery"})
     assert setup.status_code == 200
     token = setup.json()["token"]
 
@@ -156,7 +156,7 @@ def test_session_auth_setup_and_login(client, monkeypatch):
     allowed = client.get("/api/memories", headers={"Authorization": f"Bearer {token}"})
     assert allowed.status_code == 200
 
-    login = client.post("/api/auth/login", json={"username": "owner", "password": "correct-horse"})
+    login = client.post("/api/auth/login", json={"username": "owner", "password": "correct-horse-battery"})
     assert login.status_code == 200
     monkeypatch.setattr(settings, "luna_auth_required", False)
 

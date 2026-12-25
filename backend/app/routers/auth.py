@@ -36,8 +36,8 @@ def setup_admin(payload: dict, db: Session = Depends(get_db), settings: Settings
         raise HTTPException(status_code=400, detail="An account already exists")
     username = str(payload.get("username") or "").strip()
     password = str(payload.get("password") or "")
-    if len(username) < 3 or len(password) < 8:
-        raise HTTPException(status_code=400, detail="Username must be 3+ characters and password 8+ characters")
+    if len(username) < 3 or len(password) < 12:
+        raise HTTPException(status_code=400, detail="Username must be 3+ characters and password 12+ characters")
     user = UserAccount(username=username, password_hash=hash_password(password), role="admin")
     db.add(user)
     db.commit()

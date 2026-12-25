@@ -8,6 +8,8 @@ export function MemoryPage() {
   const [tags, setTags] = useState('')
   const [personality, setPersonality] = useState<Personality | null>(null)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [searched, setSearched] = useState(false)
 
   async function load() {
     const [items, settings] = await Promise.all([api<Memory[]>('/api/memories'), api<Personality>('/api/personality')])
@@ -67,6 +69,31 @@ export function MemoryPage() {
           />
         </label>
       </div>
+      <div className="flex gap-2">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search memories"
+          aria-label="Search memories"
+          className="flex-1 rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700"
+        />
+        <button
+          type="button"
+          className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700"
+          onClick={async () => {
+            if (!query.trim()) {
+              setSearched(false)
+              await load()
+              return
+            }
+            setMemories(await api<Memory[]>(`/api/memories/search?q=${encodeURIComponent(query)}`))
+            setSearched(true)
+          }}
+        >
+          Search
+        </button>
+      </div>
+      {searched && memories.length === 0 && <p className="text-sm text-slate-500">No memories matched that search.</p>}
       <form onSubmit={(event) => void onSubmit(event)} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
         <textarea
           value={content}
@@ -117,6 +144,7 @@ export function MemoryPage() {
                 type="button"
                 className="text-sm text-red-500"
                 onClick={async () => {
+                  if (!window.confirm('Delete this memory? This cannot be undone.')) return
                   await api(`/api/memories/${memory.id}`, { method: 'DELETE' })
                   await load()
                 }}

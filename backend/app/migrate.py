@@ -22,7 +22,12 @@ COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
         ("fallback_providers", "TEXT DEFAULT 'demo'"),
         ("context_token_limit", "INTEGER DEFAULT 6000"),
         ("memory_retention_days", "INTEGER DEFAULT 0"),
-        ("currency", "VARCHAR(8) DEFAULT 'USD'"),
+        ("currency", "VARCHAR(8) DEFAULT 'XCD'"),
+        ("base_currency", "VARCHAR(8) DEFAULT 'XCD'"),
+        ("fx_mode", "VARCHAR(32) DEFAULT 'FIXED_PEG'"),
+        ("usd_to_xcd_peg", "FLOAT DEFAULT 2.70"),
+        ("usd_to_xcd_buy", "FLOAT DEFAULT 2.67"),
+        ("usd_to_xcd_sell", "FLOAT DEFAULT 2.7169"),
     ],
     "agent_tasks": [
         ("max_steps", "INTEGER DEFAULT 8"),
@@ -33,10 +38,10 @@ COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
     ],
     "customers": [
         ("account_code", "VARCHAR(40) DEFAULT ''"),
-        ("currency", "VARCHAR(8) DEFAULT 'USD'"),
+        ("currency", "VARCHAR(8) DEFAULT 'XCD'"),
     ],
     "transactions": [
-        ("currency", "VARCHAR(8) DEFAULT 'USD'"),
+        ("currency", "VARCHAR(8) DEFAULT 'XCD'"),
     ],
 }
 

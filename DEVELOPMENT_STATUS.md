@@ -15,32 +15,46 @@
 - Desktop packaging files and native-runner workflow
 - Expanded tests, CI, screenshots, and documentation
 
+### Polish pass against Phase 2 reference deliverables
+- Cost tracker and model catalog now use the verified Dec 2026 model IDs, per-1M rates, context windows, and fallback chains
+- Inventory rejects negative quantities and duplicate SKUs
+- Chat accepts multiple files and can remove an attachment before send
+- Memory delete asks for confirmation; empty searches return no false matches; Arabic tokens are searchable
+- XCD/USD conversion uses a configurable 2.70 peg, half-up rounding, and base-currency P&L
+- CSV export includes a UTF-8 BOM plus sales and supplier rows
+- Security headers, stronger log redaction, SQLite busy timeout, and dependency audits
+- Tauri v2 config includes Windows NSIS/MSI, macOS DMG, and Linux deb/AppImage targets
+- Community templates, quick start, architecture notes, and good-first-issue list updated
+
 ## Current
 
-Phase 2 is implemented on `cursor/luna-ai-755c` and proposed in PR #1. It is not merged to `main`.
+The polish pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not merged to `main`.
 
 ## Test results from this environment
 
-- `cd backend && pytest -q` → 35 passed
+- `cd backend && pytest -q` → 42 passed
 - `cd frontend && npm run typecheck` → passed
 - `cd frontend && npm test` → 1 passed
 - `cd frontend && npm run build` → passed
 - `cd frontend && npm run test:e2e` → 1 passed
-- `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` → no remaining unignored findings
+- `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` → No known vulnerabilities found, 1 ignored
+- `cd frontend && npm audit --omit=dev --audit-level=high` → found 0 vulnerabilities
 - Live `/api/health` → version 2.0.0, Demo Mode
+- Live response headers include `nosniff`, `DENY`, and the same-origin CSP
 
 ## Known issues
 
 - Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 has no fixed release yet
 - Frontend production bundle is larger than 500 kB
 - SQLite application data is not fully encrypted at rest
+- Session passwords use PBKDF2-SHA256, not Argon2id
+- Full accounting features from the business spec (aging, split tender, WAC stock ledger) are not all implemented
 
 ## Blocked features
 
 - Docker image build: Docker daemon is unavailable in this VM
 - Live provider calls: no authorized OpenAI, Anthropic, Gemini, or xAI credentials were present
 - Desktop installer binaries: Windows and macOS require native CI runners; Linux Tauri builds also need WebKitGTK, which is not installed here
-- Tauri Linux compile was not executed in this VM
 
 ## Next priorities
 

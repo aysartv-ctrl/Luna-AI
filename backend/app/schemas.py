@@ -124,6 +124,11 @@ class PersonalityUpdate(BaseModel):
     context_token_limit: int | None = Field(default=None, ge=500, le=32000)
     memory_retention_days: int | None = Field(default=None, ge=0, le=3650)
     currency: str | None = None
+    base_currency: str | None = None
+    fx_mode: str | None = None
+    usd_to_xcd_peg: float | None = Field(default=None, gt=0)
+    usd_to_xcd_buy: float | None = Field(default=None, gt=0)
+    usd_to_xcd_sell: float | None = Field(default=None, gt=0)
 
 
 class PersonalityOut(ORMModel):
@@ -142,7 +147,12 @@ class PersonalityOut(ORMModel):
     fallback_providers: str = "demo"
     context_token_limit: int = 6000
     memory_retention_days: int = 0
-    currency: str = "USD"
+    currency: str = "XCD"
+    base_currency: str = "XCD"
+    fx_mode: str = "FIXED_PEG"
+    usd_to_xcd_peg: float = 2.70
+    usd_to_xcd_buy: float = 2.67
+    usd_to_xcd_sell: float = 2.7169
 
 
 class ProviderUpdate(BaseModel):
@@ -217,10 +227,10 @@ class CustomerOut(CustomerIn, ORMModel):
 class InventoryIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     sku: str = ""
-    quantity: float = 0.0
-    unit_cost: float = 0.0
-    unit_price: float = 0.0
-    reorder_level: float = 0.0
+    quantity: float = Field(default=0.0, ge=0)
+    unit_cost: float = Field(default=0.0, ge=0)
+    unit_price: float = Field(default=0.0, ge=0)
+    reorder_level: float = Field(default=0.0, ge=0)
 
 
 class InventoryOut(InventoryIn, ORMModel):

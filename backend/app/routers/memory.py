@@ -28,7 +28,7 @@ def list_memories(db: Session = Depends(get_db)) -> list[Memory]:
 
 @router.get("/search", response_model=list[MemoryOut])
 def search_memories(q: str, db: Session = Depends(get_db)) -> list[Memory]:
-    return retrieve_relevant_memories(db, q, 20)
+    return retrieve_relevant_memories(db, q, 20, fallback=False)
 
 
 @router.get("/export")

@@ -6,6 +6,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from app.crypto import encrypt_secret
 from app.models import Personality, ProviderConfig
+from app.pricing import catalog_payload
 from app.providers.catalog import PROVIDER_META, list_providers
 from app.schemas import PersonalityOut, PersonalityUpdate, ProviderOut, ProviderUpdate
 from app.services.context import get_personality
@@ -27,6 +28,11 @@ def update_personality(payload: PersonalityUpdate, db: Session = Depends(get_db)
     db.commit()
     db.refresh(personality)
     return personality
+
+
+@router.get("/providers/catalog")
+def read_provider_catalog() -> dict:
+    return catalog_payload()
 
 
 @router.get("/providers", response_model=list[ProviderOut])

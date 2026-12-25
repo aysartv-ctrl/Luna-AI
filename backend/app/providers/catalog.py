@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import ProviderConfig
 from app.crypto import decrypt_secret
+from app.pricing import catalog_models, default_model_for
 from app.security import mask_secret
 
 
@@ -21,32 +22,32 @@ PROVIDER_META = {
     },
     "openai": {
         "display_name": "OpenAI",
-        "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
-        "official_docs": "https://platform.openai.com/docs/api-reference/chat",
+        "models": catalog_models("openai"),
+        "official_docs": "https://developers.openai.com/api/docs/pricing",
         "env_key": "openai_api_key",
     },
     "anthropic": {
         "display_name": "Anthropic",
-        "models": ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest", "claude-3-7-sonnet-latest"],
-        "official_docs": "https://docs.anthropic.com/en/api/messages",
+        "models": catalog_models("anthropic"),
+        "official_docs": "https://platform.claude.com/docs/en/about-claude/pricing",
         "env_key": "anthropic_api_key",
     },
     "gemini": {
         "display_name": "Google Gemini",
-        "models": ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"],
-        "official_docs": "https://ai.google.dev/api/generate-content",
+        "models": catalog_models("gemini"),
+        "official_docs": "https://ai.google.dev/gemini-api/docs/pricing",
         "env_key": "google_api_key",
     },
     "grok": {
         "display_name": "xAI Grok",
-        "models": ["grok-2-latest", "grok-2", "grok-beta"],
-        "official_docs": "https://docs.x.ai/docs/api-reference",
+        "models": catalog_models("grok"),
+        "official_docs": "https://docs.grok.com/developers/pricing",
         "env_key": "xai_api_key",
     },
     "ollama": {
         "display_name": "Ollama",
-        "models": ["llama3.2", "llama3.1", "mistral", "qwen2.5"],
-        "official_docs": "https://github.com/ollama/ollama/blob/main/docs/api.md",
+        "models": catalog_models("ollama"),
+        "official_docs": "https://ollama.com/library",
         "env_key": None,
     },
     "openai_compatible": {
@@ -88,7 +89,7 @@ def resolve_provider(db: Session, settings: Settings, provider: str, model: str 
         base_url = settings.openai_compatible_base_url
     if provider == "grok" and not base_url:
         base_url = "https://api.x.ai/v1"
-    chosen_model = model or (row.default_model if row and row.default_model else None) or meta["models"][0]
+    chosen_model = model or (row.default_model if row and row.default_model else None) or default_model_for(provider) or meta["models"][0]
     enabled = True if row is None else row.enabled
     if provider == "demo":
         configured = True

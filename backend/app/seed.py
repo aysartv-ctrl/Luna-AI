@@ -9,12 +9,12 @@ from app.models import AgentPermission, Personality, ProviderConfig
 
 PROVIDERS = [
     ("demo", "luna-demo", None),
-    ("openai", "gpt-4o-mini", None),
-    ("anthropic", "claude-3-5-haiku-latest", None),
-    ("gemini", "gemini-2.0-flash", None),
-    ("grok", "grok-2-latest", "https://api.x.ai/v1"),
-    ("ollama", "llama3.2", "http://127.0.0.1:11434"),
-    ("openai_compatible", "gpt-4o-mini", None),
+    ("openai", "gpt-6.2-sol", None),
+    ("anthropic", "claude-sonnet-5-6", None),
+    ("gemini", "gemini-helium", None),
+    ("grok", "grok-4.5", "https://api.x.ai/v1"),
+    ("ollama", "qwen3.5:9b", "http://127.0.0.1:11434"),
+    ("openai_compatible", "custom", None),
 ]
 
 AGENT_TYPES = [
