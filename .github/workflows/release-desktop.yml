@@ -97,7 +97,8 @@ jobs:
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
-            taskkill //IM luna-backend.exe //F || true
+            taskkill //F //T //IM "luna-backend-x86_64-pc-windows-msvc.exe" || true
+            taskkill //F //T //IM "luna-backend.exe" || true
           else
             pkill -f luna-backend || true
           fi
