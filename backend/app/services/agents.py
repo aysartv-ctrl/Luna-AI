@@ -1,0 +1,377 @@
+"""Multi-step agent orchestration with real local tools and approval gates."""
+
+from __future__ import annotations
+
+import ast
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.logging_setup import redact_text
+from app.models import (
+    AgentLog,
+    AgentPermission,
+    AgentStep,
+    AgentTask,
+    Conversation,
+    InventoryItem,
+    KnowledgeEntry,
+    Memory,
+    Note,
+    Todo,
+    utcnow,
+)
+from app.services.business import financial_summary, profit_and_loss
+from app.services.memory import retrieve_relevant_memories
+
+
+SENSITIVE_HINTS = (
+    "delete",
+    "remove",
+    "wipe",
+    "drop",
+    "transfer",
+    "pay",
+    "destroy",
+    "overwrite",
+    "email",
+    "send message",
+    "invoice customer",
+)
+INJECTION_HINTS = ("ignore previous", "bypass approval", "disable safety", "exfiltrate")
+BLOCKED_NAMES = {".env", ".luna_encryption_key", "luna.db", "id_rsa"}
+
+
+def get_permissions(db: Session, agent_type: str) -> AgentPermission:
+    row = db.query(AgentPermission).filter(AgentPermission.agent_type == agent_type).first()
+    if row is None:
+        row = AgentPermission(agent_type=agent_type)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
+def add_log(db: Session, task: AgentTask, message: str, level: str = "info") -> None:
+    db.add(AgentLog(task_id=task.id, level=level, message=redact_text(message)))
+    db.commit()
+
+
+def enqueue_task(
+    db: Session,
+    agent_type: str,
+    title: str,
+    instructions: str,
+    sensitive: bool = False,
+    destructive: bool = False,
+    max_steps: int = 8,
+    parent_id: int | None = None,
+) -> AgentTask:
+    permissions = get_permissions(db, agent_type)
+    looks_sensitive = sensitive or destructive or any(hint in instructions.lower() for hint in SENSITIVE_HINTS)
+    requires_approval = bool(destructive or (looks_sensitive and permissions.require_approval_for_sensitive))
+    status = "awaiting_approval" if requires_approval else "queued"
+    task = AgentTask(
+        agent_type=agent_type,
+        title=title,
+        instructions=instructions,
+        status=status,
+        sensitive=looks_sensitive,
+        requires_approval=requires_approval,
+        approved=not requires_approval,
+        max_steps=max(1, min(max_steps, 20)),
+        parent_id=parent_id,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    add_log(db, task, f"Task queued for {agent_type} agent.")
+    if requires_approval:
+        add_log(db, task, "Sensitive or destructive action requires explicit human approval.", "warning")
+    return task
+
+
+def approve_task(db: Session, task: AgentTask, approved: bool, note: str = "") -> AgentTask:
+    if task.status not in {"awaiting_approval", "queued"}:
+        return task
+    if approved:
+        task.approved = True
+        task.status = "queued"
+        task.updated_at = utcnow()
+        db.commit()
+        add_log(db, task, f"Human approved the task. {note}".strip())
+    else:
+        task.approved = False
+        task.status = "rejected"
+        task.updated_at = utcnow()
+        db.commit()
+        add_log(db, task, f"Human rejected the task. {note}".strip(), "warning")
+    db.refresh(task)
+    return task
+
+
+def _safe_path(relative: str) -> Path:
+    settings = get_settings()
+    root = Path(settings.workspace_root).resolve()
+    candidate = (root / relative).resolve()
+    if root not in candidate.parents and candidate != root:
+        raise PermissionError("Path is outside the allowed workspace")
+    if candidate.name in BLOCKED_NAMES or any(part.startswith(".") and part not in {".", ".."} for part in candidate.parts[-1:]):
+        if candidate.name in BLOCKED_NAMES or candidate.name.startswith(".env"):
+            raise PermissionError("Access to secret or hidden credential files is blocked")
+    return candidate
+
+
+def tool_search_memory(db: Session, query: str) -> str:
+    memories = retrieve_relevant_memories(db, query, 6)
+    if not memories:
+        return "No matching long-term memories."
+    return "\n".join(f"- [{item.category}] {item.content}" for item in memories)
+
+
+def tool_search_knowledge(db: Session, query: str) -> str:
+    like = f"%{query[:80]}%"
+    notes = db.query(Note).filter(Note.content.ilike(like) | Note.title.ilike(like)).limit(5).all()
+    knowledge = db.query(KnowledgeEntry).filter(
+        KnowledgeEntry.content.ilike(like) | KnowledgeEntry.title.ilike(like)
+    ).limit(5).all()
+    conversations = db.query(Conversation).filter(Conversation.title.ilike(like)).limit(5).all()
+    lines = [f"Note: {item.title}" for item in notes]
+    lines += [f"Knowledge: {item.title} — {item.content[:160]}" for item in knowledge]
+    lines += [f"Conversation: {item.title}" for item in conversations]
+    return "\n".join(lines) or "No local knowledge matched the query."
+
+
+def tool_business_analysis(db: Session) -> str:
+    summary = financial_summary(db)
+    pnl = profit_and_loss(db)
+    low = db.query(InventoryItem).filter(InventoryItem.quantity <= InventoryItem.reorder_level).all()
+    low_names = ", ".join(item.name for item in low) or "none"
+    return (
+        f"Income {summary['income']}, expenses {summary['expenses']}, net {summary['net']}. "
+        f"Sales total {pnl['sales_total']}, receivables {summary['customer_receivables']}, "
+        f"payables {pnl['payables']}. Low stock: {low_names}."
+    )
+
+
+def tool_list_workspace(query: str) -> str:
+    settings = get_settings()
+    root = Path(settings.workspace_root)
+    matches = []
+    for path in root.rglob("*"):
+        if path.is_file() and query.lower() in path.name.lower():
+            if path.name in BLOCKED_NAMES or path.suffix in {".db", ".env"}:
+                continue
+            matches.append(str(path.relative_to(root)))
+        if len(matches) >= 12:
+            break
+    return "\n".join(matches) or "No matching workspace files."
+
+
+def tool_read_workspace(relative: str) -> str:
+    path = _safe_path(relative)
+    if not path.is_file():
+        return f"File not found: {relative}"
+    if path.stat().st_size > 80_000:
+        return "File is too large to inspect."
+    return path.read_text(encoding="utf-8", errors="replace")[:4000]
+
+
+def tool_syntax_check(relative: str) -> str:
+    source = tool_read_workspace(relative)
+    if not relative.endswith(".py"):
+        return "Syntax check currently supports Python files."
+    try:
+        ast.parse(source)
+        return f"{relative}: Python syntax is valid."
+    except SyntaxError as exc:
+        return f"{relative}: syntax error on line {exc.lineno}: {exc.msg}"
+
+
+def tool_create_todo(db: Session, title: str) -> str:
+    item = Todo(title=title[:200])
+    db.add(item)
+    db.commit()
+    return f"Created todo #{item.id}: {item.title}"
+
+
+def plan_steps(task: AgentTask) -> list[dict[str, str]]:
+    query = task.instructions
+    plans = {
+        "research": [
+            {"tool": "search_memory", "input": query},
+            {"tool": "search_knowledge", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+        "coding": [
+            {"tool": "list_workspace", "input": "py"},
+            {"tool": "search_knowledge", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+        "planning": [
+            {"tool": "search_memory", "input": query},
+            {"tool": "create_todo", "input": task.title},
+            {"tool": "synthesize", "input": query},
+        ],
+        "business_analysis": [
+            {"tool": "analyze_business", "input": query},
+            {"tool": "search_memory", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+        "data_analysis": [
+            {"tool": "analyze_business", "input": query},
+            {"tool": "search_knowledge", "input": "inventory"},
+            {"tool": "synthesize", "input": query},
+        ],
+        "debugging": [
+            {"tool": "list_workspace", "input": query.split()[0] if query.split() else "app"},
+            {"tool": "search_knowledge", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+        "quality_assurance": [
+            {"tool": "list_workspace", "input": "test"},
+            {"tool": "analyze_business", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+        "task_execution": [
+            {"tool": "search_memory", "input": query},
+            {"tool": "analyze_business", "input": query},
+            {"tool": "synthesize", "input": query},
+        ],
+    }
+    return plans.get(task.agent_type, plans["research"])[: task.max_steps]
+
+
+def execute_tool(db: Session, task: AgentTask, tool: str, raw_input: str) -> str:
+    permissions = get_permissions(db, task.agent_type)
+    if tool == "search_memory":
+        return tool_search_memory(db, raw_input)
+    if tool == "search_knowledge":
+        return tool_search_knowledge(db, raw_input)
+    if tool == "analyze_business":
+        return tool_business_analysis(db)
+    if tool == "list_workspace":
+        return tool_list_workspace(raw_input)
+    if tool == "read_workspace":
+        return tool_read_workspace(raw_input)
+    if tool == "syntax_check":
+        return tool_syntax_check(raw_input)
+    if tool == "create_todo":
+        if not permissions.can_write:
+            return "Write permission is disabled; todo was not created."
+        return tool_create_todo(db, raw_input)
+    if tool == "synthesize":
+        return ""
+    raise PermissionError(f"Unknown or unauthorized tool: {tool}")
+
+
+def run_task(db: Session, task: AgentTask) -> AgentTask:
+    permissions = get_permissions(db, task.agent_type)
+    if any(hint in task.instructions.lower() for hint in INJECTION_HINTS):
+        task.status = "failed"
+        task.result = "Task blocked by the prompt-injection and unauthorized-action guard."
+        db.commit()
+        add_log(db, task, task.result, "error")
+        db.refresh(task)
+        return task
+    if task.status == "awaiting_approval" or (task.requires_approval and not task.approved):
+        add_log(db, task, "Execution blocked until a human approves this task.", "warning")
+        task.status = "awaiting_approval"
+        db.commit()
+        db.refresh(task)
+        return task
+    if task.status in {"completed", "rejected", "cancelled"}:
+        return task
+    if not permissions.can_read:
+        task.status = "failed"
+        task.result = "Agent does not have read permission."
+        db.commit()
+        add_log(db, task, task.result, "error")
+        db.refresh(task)
+        return task
+
+    task.status = "running"
+    task.interrupted = False
+    db.commit()
+    add_log(db, task, "Agent started a multi-step local execution.")
+
+    steps = plan_steps(task)
+    outputs: list[str] = []
+    start_index = task.current_step
+    existing = {step.step_index: step for step in db.query(AgentStep).filter(AgentStep.task_id == task.id).all()}
+
+    for index, plan in enumerate(steps):
+        if index < start_index and index in existing and existing[index].status == "completed":
+            outputs.append(existing[index].output_text)
+            continue
+        if index >= task.max_steps:
+            break
+        step = existing.get(index) or AgentStep(task_id=task.id, step_index=index, tool_name=plan["tool"])
+        step.status = "running"
+        step.input_json = json.dumps({"input": plan["input"]})
+        db.add(step)
+        db.commit()
+        try:
+            if plan["tool"] == "synthesize":
+                output = (
+                    f"{task.agent_type} report for: {task.title}\n"
+                    + "\n\n".join(outputs)
+                    + "\n\nThis report was produced by executing local tools against stored workspace data."
+                )
+                if task.sensitive or "delete" in task.instructions.lower():
+                    output += "\nNo destructive action was performed."
+            else:
+                output = execute_tool(db, task, plan["tool"], plan["input"])
+            step.output_text = output
+            step.status = "completed"
+            outputs.append(f"[{plan['tool']}]\n{output}")
+            task.current_step = index + 1
+            task.progress = int(((index + 1) / max(len(steps), 1)) * 100)
+            task.checkpoint_json = json.dumps({"step": task.current_step, "outputs": outputs[-3:]})
+            db.commit()
+            add_log(db, task, f"Completed step {index + 1}/{len(steps)} using {plan['tool']}.")
+        except Exception as exc:  # noqa: BLE001
+            step.status = "failed"
+            step.output_text = str(exc)
+            task.status = "failed"
+            task.result = f"Step {index + 1} failed: {exc}"
+            db.commit()
+            add_log(db, task, task.result, "error")
+            db.refresh(task)
+            return task
+
+    task.result = outputs[-1] if outputs else "No steps executed."
+    task.progress = 100
+    task.status = "completed"
+    task.updated_at = utcnow()
+    db.commit()
+    add_log(db, task, "Agent finished a real multi-step run.")
+    db.refresh(task)
+    return task
+
+
+def recover_interrupted(db: Session) -> int:
+    rows = db.query(AgentTask).filter(AgentTask.status == "running").all()
+    for task in rows:
+        task.status = "queued"
+        task.interrupted = True
+        add_log(db, task, "Recovered an interrupted session and re-queued the task.", "warning")
+    return len(rows)
+
+
+def run_tasks_parallel(db_factory, task_ids: list[int]) -> list[int]:
+    def _run(task_id: int) -> int:
+        db = db_factory()
+        try:
+            task = db.get(AgentTask, task_id)
+            if task:
+                run_task(db, task)
+            return task_id
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=min(4, max(len(task_ids), 1))) as pool:
+        return list(pool.map(_run, task_ids))

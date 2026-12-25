@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a crash, broken behavior, or unexpected result in Luna AI.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Never paste real API keys, passwords, or private customer data.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Chat / Demo Mode
+        - Providers / Cost Tracker
+        - Memory
+        - Business Tools
+        - Agents
+        - Auth / Security
+        - UI / Desktop
+        - Documentation
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission check
+      options:
+        - label: I removed API keys, tokens, and private data from logs and screenshots.
+          required: true
