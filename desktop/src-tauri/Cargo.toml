@@ -1,6 +1,6 @@
 [package]
 name = "luna-ai"
-version = "3.0.0-beta.1"
+version = "2.0.0"
 description = "Luna AI desktop shell"
 authors = ["Luna AI contributors"]
 edition = "2021"
