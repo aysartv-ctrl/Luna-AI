@@ -37,11 +37,11 @@ def test_destructive_agent_action_requires_approval(client):
     )
     assert created.status_code == 200
     task = created.json()
-    assert task["status"] == "awaiting_approval"
+    assert task["status"] == "pending_approval"
     assert task["requires_approval"] is True
 
     blocked = client.post(f"/api/agents/tasks/{task['id']}/run")
-    assert blocked.json()["status"] == "awaiting_approval"
+    assert blocked.json()["status"] == "pending_approval"
 
     approved = client.post(f"/api/agents/tasks/{task['id']}/approve", json={"approved": True, "note": "reviewed"})
     assert approved.json()["status"] == "queued"

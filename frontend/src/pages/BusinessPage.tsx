@@ -14,8 +14,9 @@ export function BusinessPage() {
   const [currency, setCurrency] = useState('USD')
   const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; balance: number }>>([])
   const [sales, setSales] = useState<Array<{ id: number; item_name: string; total: number; currency: string }>>([])
-  const [invoices, setInvoices] = useState<Array<{ id: number; number: string; total: number; currency: string }>>([])
+  const [invoices, setInvoices] = useState<Array<{ id: number; number: string; total: number; currency: string; status?: string }>>([])
   const [pnl, setPnl] = useState<{ gross_profit: number; sales_total: number; currency: string } | null>(null)
+  const [aging, setAging] = useState<{ buckets: Record<string, number>; unapplied_credits: number; total_receivables: number } | null>(null)
 
   async function load() {
     const [nextSummary, nextTransactions, nextDebts, nextCustomers, nextInventory, nextTasks, nextNotes] = await Promise.all([
@@ -37,7 +38,7 @@ export function BusinessPage() {
     const [nextSuppliers, nextSales, nextInvoices, nextPnl, personality] = await Promise.all([
       api<Array<{ id: number; name: string; balance: number }>>('/api/business/suppliers'),
       api<Array<{ id: number; item_name: string; total: number; currency: string }>>('/api/business/sales'),
-      api<Array<{ id: number; number: string; total: number; currency: string }>>('/api/business/invoices'),
+      api<Array<{ id: number; number: string; total: number; currency: string; status?: string }>>('/api/business/invoices'),
       api<{ gross_profit: number; sales_total: number; currency: string }>('/api/business/pnl'),
       api<Personality>('/api/personality'),
     ])
@@ -46,6 +47,7 @@ export function BusinessPage() {
     setInvoices(nextInvoices)
     setPnl(nextPnl)
     setCurrency(personality.currency || 'USD')
+    setAging(await api<{ buckets: Record<string, number>; unapplied_credits: number; total_receivables: number }>('/api/business/receivables-aging'))
   }
 
   useEffect(() => {
@@ -205,6 +207,47 @@ export function BusinessPage() {
           items={sales.map((item) => `${item.item_name}: ${item.total} ${item.currency}`)}
         />
       </div>
+      {aging && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
+          <h2 className="mb-3 font-medium">Receivables aging</h2>
+          <div className="grid gap-2 sm:grid-cols-5 text-sm">
+            {Object.entries(aging.buckets).map(([bucket, amount]) => (
+              <div key={bucket} className="rounded-xl border border-slate-200 p-3 dark:border-navy-700">
+                <p className="text-xs text-slate-500">{bucket}</p>
+                <p className="font-semibold">{amount.toFixed(2)}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-slate-500">Total receivables {aging.total_receivables.toFixed(2)} · unapplied credits {aging.unapplied_credits.toFixed(2)}</p>
+        </section>
+      )}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
+        <h2 className="mb-3 font-medium">Split-tender payment</h2>
+        <form
+          className="mb-3 flex flex-wrap gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const data = new FormData(form)
+            await apiJson('/api/business/payments', 'POST', {
+              invoice_id: Number(data.get('invoice_id')),
+              matching: 'explicit',
+              currency,
+              tenders: [
+                { method: 'cash', amount: Number(data.get('cash') || 0) },
+                { method: 'card', amount: Number(data.get('card') || 0) },
+              ].filter((item) => item.amount > 0),
+            })
+            form.reset()
+            await load()
+          }}
+        >
+          <input name="invoice_id" required placeholder="Invoice ID" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <input name="cash" placeholder="Cash" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <input name="card" placeholder="Card" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <button type="submit" className="rounded-xl bg-electric px-3 py-2 text-sm font-medium text-navy-950">Record payment</button>
+        </form>
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
         <h2 className="mb-3 font-medium">Invoices</h2>
         <form
@@ -232,7 +275,7 @@ export function BusinessPage() {
         <ul className="space-y-1 text-sm">
           {invoices.map((item) => (
             <li key={item.id} className="flex justify-between gap-2">
-              <span>{item.number}: {item.total} {item.currency}</span>
+              <span>{item.number}: {item.total} {item.currency} · {item.status ?? 'draft'}</span>
               <button type="button" className="text-electric" onClick={() => downloadUrl(`/api/business/invoices/${item.id}/pdf`, `${item.number}.pdf`)}>PDF</button>
             </li>
           ))}

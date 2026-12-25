@@ -15,6 +15,7 @@ PROVIDER_KEY_MAP = {
     "google_gemini": "gemini",
     "xai_grok": "grok",
     "ollama": "ollama",
+    "groq": "groq",
 }
 
 
@@ -72,6 +73,8 @@ def default_model_for(provider: str) -> str | None:
         return "grok-4.5"
     if provider == "ollama":
         return "qwen3.5:9b"
+    if provider == "groq":
+        return "openai/gpt-oss-20b"
     return models[0] if models else None
 
 

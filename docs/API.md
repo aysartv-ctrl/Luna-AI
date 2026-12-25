@@ -13,11 +13,17 @@ All routes except `/api/health` and `/api/auth/*` require authentication when `L
 - `GET /api/memories/export`, `POST /api/memories/import`
 - `GET/PUT /api/personality`
 - `GET/PUT /api/providers/{provider}`
+- `POST /api/providers/test`
+- `GET /api/providers/models`
+- `GET/PUT /api/spend-limits`
+- `POST /api/backup/export`, `POST /api/backup/restore`
 - `GET /api/usage`, `GET /api/usage/records`
 
 ## Business
 
 - `/api/business/summary`, `/pnl`, `/transactions`, `/debts`, `/customers`, `/suppliers`, `/inventory`, `/sales`, `/invoices`
+- `/api/business/receivables-aging`, `/api/business/payments`
+- `/api/business/invoices/{id}/issue`, `/void`, `/credit-note`
 - `/api/business/export.csv`, `/api/business/export.pdf`, `/api/business/invoices/{id}/pdf`
 
 ## Agents
@@ -25,7 +31,8 @@ All routes except `/api/health` and `/api/auth/*` require authentication when `L
 - `POST /api/agents/tasks`
 - `POST /api/agents/tasks/{id}/run`
 - `POST /api/agents/tasks/{id}/approve`
-- `GET /api/agents/tasks/{id}/steps`
+- `POST /api/agents/tasks/{id}/pause`, `/resume`, `/cancel`
+- `GET /api/agents/tasks/{id}/steps`, `/checkpoints`
 - `POST /api/agents/run-parallel`
 - `POST /api/agents/recover`
 

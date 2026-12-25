@@ -65,6 +65,8 @@ export type Personality = {
   context_token_limit?: number
   memory_retention_days?: number
   currency?: string
+  daily_spend_limit_usd?: number
+  monthly_spend_limit_usd?: number
 }
 
 export type Provider = {

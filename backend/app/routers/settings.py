@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth import require_auth
@@ -8,8 +9,10 @@ from app.crypto import encrypt_secret
 from app.models import Personality, ProviderConfig
 from app.pricing import catalog_payload
 from app.providers.catalog import PROVIDER_META, list_providers
+from app.providers.probe import list_available_models, test_provider_connection
 from app.schemas import PersonalityOut, PersonalityUpdate, ProviderOut, ProviderUpdate
 from app.services.context import get_personality
+from app.services.spend import current_spend, update_spend_limits
 
 
 router = APIRouter(prefix="/api", tags=["settings"], dependencies=[Depends(require_auth)])
@@ -65,3 +68,53 @@ def update_provider(
         row.enabled = payload.enabled
     db.commit()
     return next(item for item in list_providers(db, settings) if item["provider"] == provider)
+
+
+class ProviderTestRequest(BaseModel):
+    provider: str
+    api_key: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+
+
+class SpendLimitUpdate(BaseModel):
+    daily_spend_limit_usd: float | None = Field(default=None, ge=0)
+    monthly_spend_limit_usd: float | None = Field(default=None, ge=0)
+
+
+@router.post("/providers/test")
+async def test_provider(
+    payload: ProviderTestRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    result = await test_provider_connection(
+        db,
+        settings,
+        payload.provider,
+        api_key=payload.api_key,
+        base_url=payload.base_url,
+        model=payload.model,
+    )
+    result.pop("api_key", None)
+    return result
+
+
+@router.get("/providers/models")
+async def provider_models(
+    provider: str | None = None,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    return await list_available_models(db, settings, provider)
+
+
+@router.get("/spend-limits")
+def read_spend_limits(db: Session = Depends(get_db)) -> dict:
+    return current_spend(db)
+
+
+@router.put("/spend-limits")
+def write_spend_limits(payload: SpendLimitUpdate, db: Session = Depends(get_db)) -> dict:
+    update_spend_limits(db, payload.daily_spend_limit_usd, payload.monthly_spend_limit_usd)
+    return current_spend(db)

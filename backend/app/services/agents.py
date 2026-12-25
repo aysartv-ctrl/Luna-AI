@@ -12,10 +12,13 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.logging_setup import redact_text
 from app.models import (
+    AgentFileLock,
     AgentLog,
     AgentPermission,
     AgentStep,
     AgentTask,
+    AgentTaskCheckpoint,
+    AgentTaskLog,
     Conversation,
     InventoryItem,
     KnowledgeEntry,
@@ -55,8 +58,40 @@ def get_permissions(db: Session, agent_type: str) -> AgentPermission:
     return row
 
 
-def add_log(db: Session, task: AgentTask, message: str, level: str = "info") -> None:
-    db.add(AgentLog(task_id=task.id, level=level, message=redact_text(message)))
+def add_log(db: Session, task: AgentTask, message: str, level: str = "info", event: str = "log") -> None:
+    text = redact_text(message)
+    db.add(AgentLog(task_id=task.id, level=level, message=text))
+    db.add(
+        AgentTaskLog(
+            task_id=task.id,
+            step_index=task.current_step,
+            level=level,
+            event=event,
+            message=text,
+        )
+    )
+    db.commit()
+
+
+def save_checkpoint(db: Session, task: AgentTask, outputs: list[str]) -> None:
+    payload = {"step": task.current_step, "outputs": outputs[-8:], "status": task.status}
+    task.checkpoint_json = json.dumps(payload)
+    db.add(AgentTaskCheckpoint(task_id=task.id, step_index=task.current_step, state_json=json.dumps(payload)))
+    db.commit()
+
+
+def acquire_file_lock(db: Session, task: AgentTask, relative: str) -> None:
+    path = str(_safe_path(relative))
+    existing = db.query(AgentFileLock).filter(AgentFileLock.path == path).first()
+    if existing and existing.task_id != task.id:
+        raise PermissionError(f"File is locked by task #{existing.task_id}")
+    if existing is None:
+        db.add(AgentFileLock(path=path, task_id=task.id))
+        db.commit()
+
+
+def release_file_locks(db: Session, task_id: int) -> None:
+    db.query(AgentFileLock).filter(AgentFileLock.task_id == task_id).delete()
     db.commit()
 
 
@@ -69,11 +104,18 @@ def enqueue_task(
     destructive: bool = False,
     max_steps: int = 8,
     parent_id: int | None = None,
+    timeout_seconds: int = 120,
+    workspace_path: str = "",
 ) -> AgentTask:
     permissions = get_permissions(db, agent_type)
     looks_sensitive = sensitive or destructive or any(hint in instructions.lower() for hint in SENSITIVE_HINTS)
     requires_approval = bool(destructive or (looks_sensitive and permissions.require_approval_for_sensitive))
-    status = "awaiting_approval" if requires_approval else "queued"
+    status = "pending_approval" if requires_approval else "queued"
+    from app.services.context import get_personality
+
+    personality = get_personality(db)
+    configured_steps = int(getattr(personality, "agent_max_steps", 8) or 8)
+    configured_timeout = int(getattr(personality, "agent_timeout_seconds", timeout_seconds) or timeout_seconds)
     task = AgentTask(
         agent_type=agent_type,
         title=title,
@@ -82,8 +124,10 @@ def enqueue_task(
         sensitive=looks_sensitive,
         requires_approval=requires_approval,
         approved=not requires_approval,
-        max_steps=max(1, min(max_steps, 20)),
+        max_steps=max(1, min(max_steps or configured_steps, 20)),
         parent_id=parent_id,
+        timeout_seconds=max(5, min(timeout_seconds or configured_timeout, 3600)),
+        workspace_path=workspace_path[:400],
     )
     db.add(task)
     db.commit()
@@ -95,7 +139,7 @@ def enqueue_task(
 
 
 def approve_task(db: Session, task: AgentTask, approved: bool, note: str = "") -> AgentTask:
-    if task.status not in {"awaiting_approval", "queued"}:
+    if task.status not in {"pending_approval", "awaiting_approval", "queued"}:
         return task
     if approved:
         task.approved = True
@@ -191,6 +235,18 @@ def tool_syntax_check(relative: str) -> str:
         return f"{relative}: syntax error on line {exc.lineno}: {exc.msg}"
 
 
+def tool_write_workspace(db: Session, task: AgentTask, relative: str, content: str) -> str:
+    settings = get_settings()
+    permissions = get_permissions(db, task.agent_type)
+    if not permissions.can_write or not settings.allow_agent_file_writes:
+        raise PermissionError("Workspace writes are disabled")
+    acquire_file_lock(db, task, relative)
+    path = _safe_path(relative)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content[:8000], encoding="utf-8")
+    return f"Wrote {relative}"
+
+
 def tool_create_todo(db: Session, title: str) -> str:
     item = Todo(title=title[:200])
     db.add(item)
@@ -263,6 +319,9 @@ def execute_tool(db: Session, task: AgentTask, tool: str, raw_input: str) -> str
         if not permissions.can_write:
             return "Write permission is disabled; todo was not created."
         return tool_create_todo(db, raw_input)
+    if tool == "write_workspace":
+        target, _, content = raw_input.partition("\n")
+        return tool_write_workspace(db, task, target.strip() or "agent-output.txt", content or raw_input)
     if tool == "synthesize":
         return ""
     raise PermissionError(f"Unknown or unauthorized tool: {tool}")
@@ -277,14 +336,16 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
         add_log(db, task, task.result, "error")
         db.refresh(task)
         return task
-    if task.status == "awaiting_approval" or (task.requires_approval and not task.approved):
+    if task.status in {"pending_approval", "awaiting_approval"} or (task.requires_approval and not task.approved):
         add_log(db, task, "Execution blocked until a human approves this task.", "warning")
-        task.status = "awaiting_approval"
+        task.status = "pending_approval"
         db.commit()
         db.refresh(task)
         return task
     if task.status in {"completed", "rejected", "cancelled"}:
         return task
+    if task.status == "paused" and not task.pause_requested:
+        task.status = "queued"
     if not permissions.can_read:
         task.status = "failed"
         task.result = "Agent does not have read permission."
@@ -295,8 +356,11 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
 
     task.status = "running"
     task.interrupted = False
+    task.pause_requested = False
+    task.started_at = task.started_at or utcnow()
     db.commit()
-    add_log(db, task, "Agent started a multi-step local execution.")
+    add_log(db, task, "Agent started a multi-step local execution.", event="start")
+    started = utcnow()
 
     steps = plan_steps(task)
     outputs: list[str] = []
@@ -309,6 +373,29 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
             continue
         if index >= task.max_steps:
             break
+        db.refresh(task)
+        if task.cancel_requested or task.status == "cancelled":
+            task.status = "cancelled"
+            db.commit()
+            release_file_locks(db, task.id)
+            add_log(db, task, "Task cancelled.", "warning", event="cancel")
+            db.refresh(task)
+            return task
+        if task.pause_requested:
+            task.status = "paused"
+            save_checkpoint(db, task, outputs)
+            add_log(db, task, "Task paused at a checkpoint.", "warning", event="pause")
+            db.refresh(task)
+            return task
+        elapsed = (utcnow() - started).total_seconds()
+        if elapsed > (task.timeout_seconds or 120):
+            task.status = "failed"
+            task.result = f"Task exceeded the {task.timeout_seconds}s timeout."
+            db.commit()
+            release_file_locks(db, task.id)
+            add_log(db, task, task.result, "error", event="timeout")
+            db.refresh(task)
+            return task
         step = existing.get(index) or AgentStep(task_id=task.id, step_index=index, tool_name=plan["tool"])
         step.status = "running"
         step.input_json = json.dumps({"input": plan["input"]})
@@ -330,9 +417,8 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
             outputs.append(f"[{plan['tool']}]\n{output}")
             task.current_step = index + 1
             task.progress = int(((index + 1) / max(len(steps), 1)) * 100)
-            task.checkpoint_json = json.dumps({"step": task.current_step, "outputs": outputs[-3:]})
-            db.commit()
-            add_log(db, task, f"Completed step {index + 1}/{len(steps)} using {plan['tool']}.")
+            save_checkpoint(db, task, outputs)
+            add_log(db, task, f"Completed step {index + 1}/{len(steps)} using {plan['tool']}.", event="step")
         except Exception as exc:  # noqa: BLE001
             step.status = "failed"
             step.output_text = str(exc)
@@ -340,6 +426,7 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
             task.result = f"Step {index + 1} failed: {exc}"
             db.commit()
             add_log(db, task, task.result, "error")
+            release_file_locks(db, task.id)
             db.refresh(task)
             return task
 
@@ -348,18 +435,81 @@ def run_task(db: Session, task: AgentTask) -> AgentTask:
     task.status = "completed"
     task.updated_at = utcnow()
     db.commit()
-    add_log(db, task, "Agent finished a real multi-step run.")
+    add_log(db, task, "Agent finished a real multi-step run.", event="complete")
+    release_file_locks(db, task.id)
     db.refresh(task)
     return task
 
 
 def recover_interrupted(db: Session) -> int:
-    rows = db.query(AgentTask).filter(AgentTask.status == "running").all()
+    rows = db.query(AgentTask).filter(AgentTask.status.in_(["running", "paused"])).all()
+    recovered = 0
     for task in rows:
+        if task.status == "paused":
+            continue
         task.status = "queued"
         task.interrupted = True
-        add_log(db, task, "Recovered an interrupted session and re-queued the task.", "warning")
-    return len(rows)
+        add_log(db, task, "Recovered an interrupted session and re-queued the task.", "warning", event="recover")
+        recovered += 1
+    stale_locks = db.query(AgentFileLock).all()
+    running_ids = {task.id for task in db.query(AgentTask).filter(AgentTask.status == "running").all()}
+    for lock in stale_locks:
+        if lock.task_id not in running_ids:
+            db.delete(lock)
+    db.commit()
+    return recovered
+
+
+def pause_task(db: Session, task: AgentTask) -> AgentTask:
+    if task.status in {"completed", "rejected", "cancelled", "failed"}:
+        return task
+    task.pause_requested = True
+    if task.status != "running":
+        task.status = "paused"
+    db.commit()
+    add_log(db, task, "Pause requested.", "warning", event="pause")
+    db.refresh(task)
+    return task
+
+
+def resume_task(db: Session, task: AgentTask) -> AgentTask:
+    if task.status not in {"paused", "queued"}:
+        return task
+    if task.requires_approval and not task.approved:
+        task.status = "pending_approval"
+        db.commit()
+        db.refresh(task)
+        return task
+    task.pause_requested = False
+    task.status = "queued"
+    db.commit()
+    add_log(db, task, "Task resumed from checkpoint.", event="resume")
+    db.refresh(task)
+    return task
+
+
+def request_cancel(db: Session, task: AgentTask) -> AgentTask:
+    if task.status in {"completed", "rejected"}:
+        return task
+    task.cancel_requested = True
+    if task.status != "running":
+        task.status = "cancelled"
+        release_file_locks(db, task.id)
+    db.commit()
+    add_log(db, task, "Cancel requested.", "warning", event="cancel")
+    db.refresh(task)
+    return task
+
+
+def queued_task_ids(db: Session, limit: int) -> list[int]:
+    rows = (
+        db.query(AgentTask)
+        .filter(AgentTask.status == "queued", AgentTask.approved.is_(True))
+        .order_by(AgentTask.id.asc())
+        .limit(limit)
+        .all()
+    )
+    return [row.id for row in rows]
 
 
 def run_tasks_parallel(db_factory, task_ids: list[int]) -> list[int]:
@@ -373,5 +523,13 @@ def run_tasks_parallel(db_factory, task_ids: list[int]) -> list[int]:
         finally:
             db.close()
 
-    with ThreadPoolExecutor(max_workers=min(4, max(len(task_ids), 1))) as pool:
+    from app.services.context import get_personality
+
+    db = db_factory()
+    try:
+        max_concurrent = int(getattr(get_personality(db), "agent_max_concurrent", 2) or 2)
+    finally:
+        db.close()
+    workers = min(max(1, max_concurrent), max(len(task_ids), 1), 8)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(_run, task_ids))

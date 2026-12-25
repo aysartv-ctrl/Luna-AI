@@ -196,6 +196,14 @@ async def stream_provider(
         async for token in stream_openai_compatible(resolved, messages, timeout, "https://api.openai.com/v1"):
             yield token
         return
+    if resolved.provider == "groq":
+        if not resolved.api_key:
+            raise ProviderError("Groq API key is not configured", "auth")
+        async for token in stream_openai_compatible(
+            resolved, messages, timeout, "https://api.groq.com/openai/v1"
+        ):
+            yield token
+        return
     if resolved.provider == "grok":
         if not resolved.api_key:
             raise ProviderError("xAI API key is not configured", "auth")
@@ -220,4 +228,114 @@ async def stream_provider(
         async for token in stream_ollama(resolved, messages, timeout):
             yield token
         return
+    raise ProviderError(f"Unsupported provider: {resolved.provider}", "request")
+
+
+async def complete_openai_compatible(
+    resolved: ResolvedProvider,
+    messages: list[dict[str, str]],
+    timeout: float,
+    default_base: str,
+) -> str:
+    base = (resolved.base_url or default_base).rstrip("/")
+    url = f"{base}/chat/completions"
+    payload = {"model": resolved.model, "messages": messages, "stream": False}
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(url, headers=_headers_openai(resolved.api_key), json=payload)
+            if response.status_code >= 400:
+                error = classify_status(response.status_code, response.text[:400])
+                raise ProviderError(f"{resolved.provider}: {error}", error.kind, error.status_code)
+            data = response.json()
+            return str(data.get("choices", [{}])[0].get("message", {}).get("content") or "")
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
+
+
+async def complete_anthropic(
+    resolved: ResolvedProvider,
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    timeout: float,
+) -> str:
+    if not resolved.api_key:
+        raise ProviderError("Anthropic API key is not configured", "auth")
+    converted = [item for item in messages if item["role"] != "system"]
+    payload = {
+        "model": resolved.model,
+        "max_tokens": 2048,
+        "stream": False,
+        "system": system_prompt,
+        "messages": converted,
+    }
+    headers = {
+        "x-api-key": resolved.api_key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
+            if response.status_code >= 400:
+                error = classify_status(response.status_code, response.text[:400])
+                raise ProviderError(f"anthropic: {error}", error.kind, error.status_code)
+            data = response.json()
+            parts = data.get("content") or []
+            return "".join(str(part.get("text") or "") for part in parts if part.get("type") == "text")
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
+
+
+async def complete_ollama(
+    resolved: ResolvedProvider,
+    messages: list[dict[str, str]],
+    timeout: float,
+) -> str:
+    base = (resolved.base_url or "http://127.0.0.1:11434").rstrip("/")
+    payload = {"model": resolved.model, "messages": messages, "stream": False}
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(f"{base}/api/chat", json=payload)
+            if response.status_code >= 400:
+                error = classify_status(response.status_code, response.text[:400])
+                raise ProviderError(f"ollama: {error}", error.kind, error.status_code)
+            data = response.json()
+            return str((data.get("message") or {}).get("content") or "")
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
+
+
+async def complete_provider(
+    resolved: ResolvedProvider,
+    system_prompt: str,
+    history: list[dict[str, str]],
+    timeout: float,
+) -> str:
+    messages = [{"role": "system", "content": system_prompt}, *history]
+    if resolved.provider == "openai":
+        if not resolved.api_key:
+            raise ProviderError("OpenAI API key is not configured", "auth")
+        return await complete_openai_compatible(resolved, messages, timeout, "https://api.openai.com/v1")
+    if resolved.provider == "groq":
+        if not resolved.api_key:
+            raise ProviderError("Groq API key is not configured", "auth")
+        return await complete_openai_compatible(resolved, messages, timeout, "https://api.groq.com/openai/v1")
+    if resolved.provider == "grok":
+        if not resolved.api_key:
+            raise ProviderError("xAI API key is not configured", "auth")
+        return await complete_openai_compatible(resolved, messages, timeout, "https://api.x.ai/v1")
+    if resolved.provider == "openai_compatible":
+        if not resolved.base_url:
+            raise ProviderError("OpenAI-compatible base URL is not configured", "request")
+        return await complete_openai_compatible(resolved, messages, timeout, resolved.base_url)
+    if resolved.provider == "anthropic":
+        return await complete_anthropic(resolved, system_prompt, history, timeout)
+    if resolved.provider == "ollama":
+        return await complete_ollama(resolved, messages, timeout)
     raise ProviderError(f"Unsupported provider: {resolved.provider}", "request")

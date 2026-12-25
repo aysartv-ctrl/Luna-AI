@@ -4,17 +4,31 @@ Luna AI is an open-source, local-first assistant for chat, memory, business mana
 
 ![Chat workspace in Demo Mode](docs/screenshots/chat.png)
 
+## Public beta
+
+Phase 3 is a public beta. Desktop installers are produced by GitHub Actions and are unsigned. Download links appear on the repository Releases page after a `v*` tag or a release workflow run.
+
+- [Install guide](docs/INSTALL.md)
+- [User manual](docs/USER_MANUAL.md)
+- [FAQ](docs/FAQ.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Security](SECURITY.md)
+- [Performance notes](PERFORMANCE.md)
+
+Installer binaries are verified only after the native GitHub Actions workflow compiles them.
+
 ## Features
 
 - Streaming chat with Markdown, code copy, folders, search, edit, regenerate, and export
-- Official provider adapters for OpenAI, Anthropic, Gemini, xAI Grok, Ollama, and OpenAI-compatible endpoints
+- Official provider adapters for OpenAI, Anthropic, Groq, Gemini, xAI Grok, Ollama, and OpenAI-compatible endpoints
+- Connection tests, masked local API keys, spend limits, and Demo vs Live labels
 - Provider fallback, context summarization, and estimated token/cost tracking
 - Clearly labeled Demo Mode with no paid API keys
 - Long-term memory with semantic search, duplicate detection, retention, and JSON import/export
-- Multi-step agents that run real local tools, with approval gates for sensitive work
-- Business dashboard with customers, suppliers, sales, invoices, P&L, CSV/PDF export, and USD/XCD
-- Encrypted API key storage, optional session auth, rate limiting, and upload validation
-- Browser deployment and Tauri desktop packaging for Windows, macOS, and Linux
+- Persistent agents with pause/resume/cancel, approval gates, and crash recovery
+- Business dashboard with customers, suppliers, sales, invoices, aging, split tender, P&L, CSV/PDF export, and USD/XCD
+- Encrypted API keys, encrypted backups, optional session auth, rate limiting, and upload validation
+- Browser, Docker, and Tauri desktop packaging for Windows, macOS, and Linux
 
 ## Quick start
 
@@ -40,11 +54,16 @@ Open `http://127.0.0.1:8000`.
 ## Documentation
 
 - [Quick start](docs/QUICKSTART.md)
+- [Install](docs/INSTALL.md)
+- [User manual](docs/USER_MANUAL.md)
+- [FAQ](docs/FAQ.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API overview](docs/API.md)
 - [Desktop packaging](desktop/README.md)
 - [Security](SECURITY.md)
 - [Development status](DEVELOPMENT_STATUS.md)
+- [Roadmap](ROADMAP.md)
 
 ## Tests
 

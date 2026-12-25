@@ -11,6 +11,7 @@ PROVIDERS = [
     ("demo", "luna-demo", None),
     ("openai", "gpt-6.2-sol", None),
     ("anthropic", "claude-sonnet-5-6", None),
+    ("groq", "openai/gpt-oss-20b", "https://api.groq.com/openai/v1"),
     ("gemini", "gemini-helium", None),
     ("grok", "grok-4.5", "https://api.x.ai/v1"),
     ("ollama", "qwen3.5:9b", "http://127.0.0.1:11434"),

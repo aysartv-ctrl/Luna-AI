@@ -29,6 +29,13 @@ frontend/test-results/
 frontend/playwright-report/
 desktop/node_modules/
 desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/binaries/
+data/benchmark/
+dist/
+build/
+*.spec.bak
+.venv/
 
 # OS / editor
 .DS_Store
