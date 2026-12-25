@@ -8,6 +8,7 @@ httpx==0.28.1
 python-dotenv==1.2.4
 cryptography==51.0.1
 fpdf2==2.9.0
+# Required by fpdf2. Luna does not import Pillow directly. See SECURITY.md.
 pillow==13.0.0
 pytest==9.2.0
 pytest-asyncio==1.5.0

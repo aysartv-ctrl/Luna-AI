@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import get_settings
 from app.database import SessionLocal, init_db
 from app.logging_setup import configure_logging
+from app.pillow_guard import apply_pillow_guards
 from app.ratelimit import RateLimitMiddleware
 from app.routers import agents, auth, business, chat, conversations, files, health, memory, productivity, usage
 from app.routers import settings as settings_router
@@ -23,6 +24,7 @@ from app.services.agents import recover_interrupted
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging()
+    apply_pillow_guards()
     init_db()
     db = SessionLocal()
     try:
@@ -34,6 +36,7 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    apply_pillow_guards()
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version="2.0.0", lifespan=lifespan)
     app.add_middleware(RateLimitMiddleware)

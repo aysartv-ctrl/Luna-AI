@@ -26,17 +26,23 @@
 - Tauri v2 config includes Windows NSIS/MSI, macOS DMG, and Linux deb/AppImage targets
 - Community templates, quick start, architecture notes, and good-first-issue list updated
 
+### Phase 3 Step 1
+- Confirmed the MIT `LICENSE` is unchanged
+- Scanned tracked files for committed credentials and personal data
+- Pillow remains only as an `fpdf2` dependency; TIFF decoding and `ImageMath` are disabled, and uploaded images are not parsed with Pillow
+
 ## Current
 
-The polish pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not merged to `main`.
+The Phase 3 Step 1 hardening pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not merged to `main`.
 
 ## Test results from this environment
 
-- `cd backend && pytest -q` → 42 passed
+- `cd backend && pytest -q` → 45 passed
 - `cd frontend && npm run typecheck` → passed
 - `cd frontend && npm test` → 1 passed
 - `cd frontend && npm run build` → passed
 - `cd frontend && npm run test:e2e` → 1 passed
+- `pip-audit -r requirements.txt` → Found 1 known vulnerability in pillow 13.0.0 (`GHSA-rr9w-vmjp-9cg9`); no PyPI fix is published yet
 - `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` → No known vulnerabilities found, 1 ignored
 - `cd frontend && npm audit --omit=dev --audit-level=high` → found 0 vulnerabilities
 - Live `/api/health` → version 2.0.0, Demo Mode
@@ -44,7 +50,7 @@ The polish pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not mer
 
 ## Known issues
 
-- Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 has no fixed release yet
+- Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 has no published PyPI fix yet. Exposure is mitigated by not parsing uploads with Pillow, disabling TIFF and ImageMath, and generating text-only PDFs. Residual risk is a future code path that re-enables those Pillow features on untrusted images.
 - Frontend production bundle is larger than 500 kB
 - SQLite application data is not fully encrypted at rest
 - Session passwords use PBKDF2-SHA256, not Argon2id
@@ -59,5 +65,5 @@ The polish pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not mer
 ## Next priorities
 
 1. Run the desktop workflow on native GitHub runners
-2. Re-audit Pillow when an upstream fix is published
+2. Upgrade Pillow to 13.1.0 or later when that release is published on PyPI, then re-run `pip-audit` without the current ignore
 3. Add optional LLM synthesis after local agent tool execution

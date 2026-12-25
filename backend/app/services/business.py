@@ -9,6 +9,7 @@ from fpdf import FPDF
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Debt, InventoryItem, Invoice, Sale, Supplier, Transaction
+from app.pillow_guard import apply_pillow_guards
 from app.schemas import csv_safe
 
 
@@ -93,6 +94,7 @@ def export_csv(rows: list[dict], fieldnames: list[str]) -> str:
 
 
 def invoice_pdf(invoice: Invoice) -> bytes:
+    apply_pillow_guards()
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
@@ -116,6 +118,7 @@ def invoice_pdf(invoice: Invoice) -> bytes:
 
 
 def summary_pdf(db: Session, currency: str) -> bytes:
+    apply_pillow_guards()
     pnl = profit_and_loss(db)
     pdf = FPDF()
     pdf.add_page()
