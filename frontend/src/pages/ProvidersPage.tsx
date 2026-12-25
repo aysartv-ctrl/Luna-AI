@@ -109,6 +109,22 @@ export function ProvidersPage() {
                 >
                   Clear key
                 </button>
+                <button
+                  type="button"
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700"
+                  onClick={async () => {
+                    const draft = drafts[item.provider]
+                    const result = await apiJson<{ ok: boolean; detail?: string; mode?: string }>('/api/providers/test', 'POST', {
+                      provider: item.provider,
+                      api_key: draft.api_key || undefined,
+                      base_url: draft.base_url || undefined,
+                      default_model: draft.default_model,
+                    })
+                    setMessage(`${item.display_name}: ${result.ok ? 'connection ok' : result.detail || 'connection failed'}${result.mode ? ` (${result.mode})` : ''}`)
+                  }}
+                >
+                  Test Connection
+                </button>
               </div>
             </>
           )}

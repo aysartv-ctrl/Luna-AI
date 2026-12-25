@@ -12,6 +12,7 @@ from app.providers.errors import ProviderError
 from app.schemas import ChatRequest
 from app.security import sanitize_text
 from app.services.chat import prepare_turn, save_assistant_message, stream_assistant_reply
+from app.services.spend import enforce_spend_limits
 
 
 router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(require_auth)])
@@ -50,6 +51,9 @@ async def stream_chat(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    if provider != "demo":
+        enforce_spend_limits(db, provider)
+
     conversation_id = conversation.id
 
     async def event_stream():
@@ -60,6 +64,7 @@ async def stream_chat(
                 "provider": provider,
                 "model": model,
                 "demo": provider == "demo",
+                "mode": "demo" if provider == "demo" else "live",
                 "notice": (
                     "Demo Mode: simulated local response, not a real AI model."
                     if provider == "demo"
@@ -107,10 +112,13 @@ async def stream_chat(
                     "message_id": saved.id,
                     "conversation_id": conversation_id,
                     "demo": used_provider == "demo",
+                    "mode": "demo" if used_provider == "demo" else "live",
                     "provider": used_provider,
                     "model": used_model,
                 },
             )
+        except HTTPException as exc:
+            yield _sse("error", {"detail": str(exc.detail), "kind": "spend_limit"})
         except ProviderError as exc:
             yield _sse("error", {"detail": str(exc), "kind": getattr(exc, "kind", "unknown")})
         except Exception:

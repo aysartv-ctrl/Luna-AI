@@ -20,8 +20,10 @@ os.environ["OPENAI_API_KEY"] = ""
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["GOOGLE_API_KEY"] = ""
 os.environ["XAI_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
 os.environ["LUNA_ENCRYPTION_KEY"] = "phase2-test-encryption-key"
 os.environ["RATE_LIMIT_PER_MINUTE"] = "1000"
+os.environ["LUNA_AGENT_WORKER"] = "false"
 
 from app.config import get_settings  # noqa: E402
 from app.database import Base, SessionLocal, engine, init_db  # noqa: E402

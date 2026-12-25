@@ -90,13 +90,16 @@ export function AgentsPage() {
               <p className="mt-2 text-sm">{task.instructions}</p>
               {task.result && <pre className="mt-2 whitespace-pre-wrap text-xs">{task.result}</pre>}
               <div className="mt-3 flex flex-wrap gap-2 text-sm">
-                {task.status === 'awaiting_approval' && (
+                {(task.status === 'pending_approval' || task.status === 'awaiting_approval') && (
                   <>
                     <button type="button" className="text-electric" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/approve`, 'POST', { approved: true }); await load() }}>Approve</button>
                     <button type="button" className="text-red-500" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/approve`, 'POST', { approved: false }); await load() }}>Reject</button>
                   </>
                 )}
                 <button type="button" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/run`, 'POST'); await load(); await openLogs(task.id) }}>Run</button>
+                <button type="button" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/pause`, 'POST'); await load() }}>Pause</button>
+                <button type="button" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/resume`, 'POST'); await load(); await openLogs(task.id) }}>Resume</button>
+                <button type="button" onClick={async () => { await apiJson(`/api/agents/tasks/${task.id}/cancel`, 'POST'); await load() }}>Cancel</button>
                 <button type="button" onClick={() => void openLogs(task.id)}>Logs</button>
               </div>
             </article>

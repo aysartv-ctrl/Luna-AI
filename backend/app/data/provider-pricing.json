@@ -321,6 +321,62 @@
         }
       ]
     },
+    "groq": {
+      "display_name": "Groq",
+      "pricing_url": "https://console.groq.com/docs/models",
+      "verified_date": "2026-12-25",
+      "billing_type": "api_per_token",
+      "models": [
+        {
+          "model_id": "openai/gpt-oss-20b",
+          "display_name": "GPT OSS 20B",
+          "tier": "fast",
+          "input_per_1m_usd": 0.17,
+          "output_per_1m_usd": 0.36,
+          "cached_input_per_1m_usd": null,
+          "context_window_tokens": 131072,
+          "max_output_tokens": 65536,
+          "pricing_notes": "Official Groq production model list, verified 2026-12-25. Developer-plan rate limits listed as 250K TPM / 1K RPM.",
+          "source_url": "https://console.groq.com/docs/models"
+        },
+        {
+          "model_id": "openai/gpt-oss-120b",
+          "display_name": "GPT OSS 120B",
+          "tier": "flagship",
+          "input_per_1m_usd": 0.33,
+          "output_per_1m_usd": 0.71,
+          "cached_input_per_1m_usd": null,
+          "context_window_tokens": 131072,
+          "max_output_tokens": 65536,
+          "pricing_notes": "Official Groq production model list, verified 2026-12-25. Developer-plan rate limits listed as 250K TPM / 1K RPM.",
+          "source_url": "https://console.groq.com/docs/models"
+        },
+        {
+          "model_id": "qwen/qwen3.8-27b",
+          "display_name": "Qwen3.8 27B",
+          "tier": "preview",
+          "input_per_1m_usd": 0.8,
+          "output_per_1m_usd": 4.0,
+          "cached_input_per_1m_usd": null,
+          "context_window_tokens": 131072,
+          "max_output_tokens": 16384,
+          "pricing_notes": "Official Groq preview model list, verified 2026-12-25. Preview models may be discontinued.",
+          "source_url": "https://console.groq.com/docs/models"
+        },
+        {
+          "model_id": "llama-3.3-70b-versatile",
+          "display_name": "Llama 3.3 70B Versatile",
+          "tier": "enterprise",
+          "input_per_1m_usd": 0.0,
+          "output_per_1m_usd": 0.0,
+          "cached_input_per_1m_usd": null,
+          "context_window_tokens": 131072,
+          "max_output_tokens": 32768,
+          "pricing_notes": "Listed as Enterprise on the official Groq models page on 2026-12-25 with Contact Sales pricing. Public per-token rates were not published, so cost estimates stay at 0 until a public rate is available.",
+          "source_url": "https://console.groq.com/docs/models"
+        }
+      ]
+    },
     "ollama": {
       "display_name": "Ollama (local)",
       "pricing_url": "https://ollama.com/library",

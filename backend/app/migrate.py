@@ -28,6 +28,11 @@ COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
         ("usd_to_xcd_peg", "FLOAT DEFAULT 2.70"),
         ("usd_to_xcd_buy", "FLOAT DEFAULT 2.67"),
         ("usd_to_xcd_sell", "FLOAT DEFAULT 2.7169"),
+        ("daily_spend_limit_usd", "FLOAT DEFAULT 0"),
+        ("monthly_spend_limit_usd", "FLOAT DEFAULT 0"),
+        ("agent_max_steps", "INTEGER DEFAULT 8"),
+        ("agent_timeout_seconds", "INTEGER DEFAULT 120"),
+        ("agent_max_concurrent", "INTEGER DEFAULT 2"),
     ],
     "agent_tasks": [
         ("max_steps", "INTEGER DEFAULT 8"),
@@ -35,10 +40,21 @@ COLUMN_MIGRATIONS: dict[str, list[tuple[str, str]]] = {
         ("parent_id", "INTEGER"),
         ("checkpoint_json", "TEXT DEFAULT '{}'"),
         ("interrupted", "BOOLEAN DEFAULT 0"),
+        ("timeout_seconds", "INTEGER DEFAULT 120"),
+        ("pause_requested", "BOOLEAN DEFAULT 0"),
+        ("cancel_requested", "BOOLEAN DEFAULT 0"),
+        ("workspace_path", "VARCHAR(400) DEFAULT ''"),
+        ("started_at", "DATETIME"),
     ],
     "customers": [
         ("account_code", "VARCHAR(40) DEFAULT ''"),
         ("currency", "VARCHAR(8) DEFAULT 'XCD'"),
+        ("store_credit", "FLOAT DEFAULT 0"),
+    ],
+    "invoices": [
+        ("due_date", "VARCHAR(20)"),
+        ("issued_on", "VARCHAR(20)"),
+        ("amount_paid", "FLOAT DEFAULT 0"),
     ],
     "transactions": [
         ("currency", "VARCHAR(8) DEFAULT 'XCD'"),

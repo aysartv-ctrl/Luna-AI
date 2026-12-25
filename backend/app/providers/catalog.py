@@ -44,6 +44,12 @@ PROVIDER_META = {
         "official_docs": "https://docs.grok.com/developers/pricing",
         "env_key": "xai_api_key",
     },
+    "groq": {
+        "display_name": "Groq",
+        "models": catalog_models("groq") or ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
+        "official_docs": "https://console.groq.com/docs/api-reference",
+        "env_key": "groq_api_key",
+    },
     "ollama": {
         "display_name": "Ollama",
         "models": catalog_models("ollama"),
@@ -89,6 +95,8 @@ def resolve_provider(db: Session, settings: Settings, provider: str, model: str 
         base_url = settings.openai_compatible_base_url
     if provider == "grok" and not base_url:
         base_url = "https://api.x.ai/v1"
+    if provider == "groq" and not base_url:
+        base_url = "https://api.groq.com/openai/v1"
     chosen_model = model or (row.default_model if row and row.default_model else None) or default_model_for(provider) or meta["models"][0]
     enabled = True if row is None else row.enabled
     if provider == "demo":

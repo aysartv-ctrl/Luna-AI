@@ -129,6 +129,11 @@ class PersonalityUpdate(BaseModel):
     usd_to_xcd_peg: float | None = Field(default=None, gt=0)
     usd_to_xcd_buy: float | None = Field(default=None, gt=0)
     usd_to_xcd_sell: float | None = Field(default=None, gt=0)
+    daily_spend_limit_usd: float | None = Field(default=None, ge=0)
+    monthly_spend_limit_usd: float | None = Field(default=None, ge=0)
+    agent_max_steps: int | None = Field(default=None, ge=1, le=20)
+    agent_timeout_seconds: int | None = Field(default=None, ge=5, le=3600)
+    agent_max_concurrent: int | None = Field(default=None, ge=1, le=8)
 
 
 class PersonalityOut(ORMModel):
@@ -153,6 +158,11 @@ class PersonalityOut(ORMModel):
     usd_to_xcd_peg: float = 2.70
     usd_to_xcd_buy: float = 2.67
     usd_to_xcd_sell: float = 2.7169
+    daily_spend_limit_usd: float = 0.0
+    monthly_spend_limit_usd: float = 0.0
+    agent_max_steps: int = 8
+    agent_timeout_seconds: int = 120
+    agent_max_concurrent: int = 2
 
 
 class ProviderUpdate(BaseModel):
@@ -387,6 +397,8 @@ class AgentTaskCreate(BaseModel):
     sensitive: bool = False
     destructive: bool = False
     max_steps: int = Field(default=8, ge=1, le=20)
+    timeout_seconds: int = Field(default=120, ge=5, le=3600)
+    workspace_path: str = ""
 
 
 class AgentTaskOut(ORMModel):
@@ -403,6 +415,8 @@ class AgentTaskOut(ORMModel):
     max_steps: int = 8
     current_step: int = 0
     interrupted: bool = False
+    timeout_seconds: int = 120
+    pause_requested: bool = False
     created_at: datetime
     updated_at: datetime
 

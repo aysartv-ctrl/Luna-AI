@@ -15,55 +15,44 @@
 - Desktop packaging files and native-runner workflow
 - Expanded tests, CI, screenshots, and documentation
 
-### Polish pass against Phase 2 reference deliverables
-- Cost tracker and model catalog now use the verified Dec 2026 model IDs, per-1M rates, context windows, and fallback chains
-- Inventory rejects negative quantities and duplicate SKUs
-- Chat accepts multiple files and can remove an attachment before send
-- Memory delete asks for confirmation; empty searches return no false matches; Arabic tokens are searchable
-- XCD/USD conversion uses a configurable 2.70 peg, half-up rounding, and base-currency P&L
-- CSV export includes a UTF-8 BOM plus sales and supplier rows
-- Security headers, stronger log redaction, SQLite busy timeout, and dependency audits
-- Tauri v2 config includes Windows NSIS/MSI, macOS DMG, and Linux deb/AppImage targets
-- Community templates, quick start, architecture notes, and good-first-issue list updated
+### Phase 3 public beta work on this branch
+- Tauri sidecar packaging files, PyInstaller spec, and `.github/workflows/release-desktop.yml`
+- Docker verification workflow and `scripts/verify_docker.py`
+- Groq adapter, mocked provider tests, connection testing, spend limits, and Demo/Live labels
+- Persistent agent queue controls, checkpoints, file locks, and crash recovery
+- Encrypted backups, receivables aging, split tender, and invoice reconciliation
+- Public beta documentation pack and measured `PERFORMANCE.md`
 
-### Phase 3 Step 1
-- Confirmed the MIT `LICENSE` is unchanged
-- Scanned tracked files for committed credentials and personal data
-- Pillow remains only as an `fpdf2` dependency; TIFF decoding and `ImageMath` are disabled, and uploaded images are not parsed with Pillow
+## Honest verification status
 
-## Current
-
-The Phase 3 Step 1 hardening pass is on `cursor/luna-ai-755c` and proposed in PR #1. It is not merged to `main`.
+- Desktop installers are **verified only after GitHub Actions compiles them** on `windows-latest`, `macos-latest`, and `ubuntu-latest`. This environment produced a Linux PyInstaller sidecar and `cargo check` succeeded after WebKitGTK was installed. Windows and macOS installer binaries were not compiled here.
+- The Linux sidecar health check returned `version: 3.0.0-beta.1` and `demo_mode: true`.
+- Live OpenAI, Anthropic, Groq, and Ollama calls were **not** executed against paid APIs. Provider behavior is covered by mocked tests.
+- Local Docker verification was run with `sudo python3 scripts/verify_docker.py` and printed `docker verification passed`. GitHub Actions will re-run the same script on pull requests.
 
 ## Test results from this environment
 
-- `cd backend && pytest -q` → 45 passed
+- `cd backend && pytest -q` → 77 passed
 - `cd frontend && npm run typecheck` → passed
 - `cd frontend && npm test` → 1 passed
 - `cd frontend && npm run build` → passed
 - `cd frontend && npm run test:e2e` → 1 passed
-- `pip-audit -r requirements.txt` → Found 1 known vulnerability in pillow 13.0.0 (`GHSA-rr9w-vmjp-9cg9`); no PyPI fix is published yet
-- `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` → No known vulnerabilities found, 1 ignored
-- `cd frontend && npm audit --omit=dev --audit-level=high` → found 0 vulnerabilities
-- Live `/api/health` → version 2.0.0, Demo Mode
-- Live response headers include `nosniff`, `DENY`, and the same-origin CSP
+- `cd desktop/src-tauri && cargo check` → passed
+- PyInstaller produced `dist/luna-backend`; frozen sidecar `/api/health` returned version `3.0.0-beta.1`
+- `sudo python3 scripts/verify_docker.py` → docker verification passed
+- `python scripts/benchmark_perf.py` → startup 1303.0 ms, RSS 122.14 MB, idle CPU 0.5%, frontend bundle 1,464,344 bytes
 
 ## Known issues
 
-- Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 has no published PyPI fix yet. Exposure is mitigated by not parsing uploads with Pillow, disabling TIFF and ImageMath, and generating text-only PDFs. Residual risk is a future code path that re-enables those Pillow features on untrusted images.
+- Pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 has no published PyPI fix yet
 - Frontend production bundle is larger than 500 kB
 - SQLite application data is not fully encrypted at rest
 - Session passwords use PBKDF2-SHA256, not Argon2id
-- Full accounting features from the business spec (aging, split tender, WAC stock ledger) are not all implemented
-
-## Blocked features
-
-- Docker image build: Docker daemon is unavailable in this VM
-- Live provider calls: no authorized OpenAI, Anthropic, Gemini, or xAI credentials were present
-- Desktop installer binaries: Windows and macOS require native CI runners; Linux Tauri builds also need WebKitGTK, which is not installed here
+- Desktop installers are unsigned
+- Performance numbers in `PERFORMANCE.md` were measured on a Linux cloud VM, not the Ryzen 5 2600 Windows 11 target PC
 
 ## Next priorities
 
-1. Run the desktop workflow on native GitHub runners
-2. Upgrade Pillow to 13.1.0 or later when that release is published on PyPI, then re-run `pip-audit` without the current ignore
-3. Add optional LLM synthesis after local agent tool execution
+1. Let GitHub Actions compile and attach native installers
+2. Code-sign Windows and macOS builds
+3. Upgrade Pillow when 13.1.0 or later is published on PyPI

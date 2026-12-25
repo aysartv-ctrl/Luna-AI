@@ -14,7 +14,16 @@ from app.schemas import (
 )
 from app.database import SessionLocal
 from app.models import AgentStep
-from app.services.agents import approve_task, enqueue_task, recover_interrupted, run_task, run_tasks_parallel
+from app.services.agents import (
+    approve_task,
+    enqueue_task,
+    pause_task,
+    recover_interrupted,
+    request_cancel,
+    resume_task,
+    run_task,
+    run_tasks_parallel,
+)
 
 
 router = APIRouter(prefix="/api/agents", tags=["agents"], dependencies=[Depends(require_auth)])
@@ -54,6 +63,8 @@ def create_task(payload: AgentTaskCreate, db: Session = Depends(get_db)) -> Agen
         sensitive=payload.sensitive,
         destructive=payload.destructive,
         max_steps=payload.max_steps,
+        timeout_seconds=payload.timeout_seconds,
+        workspace_path=payload.workspace_path,
     )
 
 
@@ -133,7 +144,42 @@ def cancel_task(task_id: int, db: Session = Depends(get_db)) -> AgentTask:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.status in {"completed", "rejected"}:
         raise HTTPException(status_code=400, detail="Task can no longer be cancelled")
-    task.status = "cancelled"
-    db.commit()
-    db.refresh(task)
-    return task
+    return request_cancel(db, task)
+
+
+@router.post("/tasks/{task_id}/pause", response_model=AgentTaskOut)
+def pause(task_id: int, db: Session = Depends(get_db)) -> AgentTask:
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return pause_task(db, task)
+
+
+@router.post("/tasks/{task_id}/resume", response_model=AgentTaskOut)
+def resume(task_id: int, db: Session = Depends(get_db)) -> AgentTask:
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    resumed = resume_task(db, task)
+    if resumed.status == "queued":
+        return run_task(db, resumed)
+    return resumed
+
+
+@router.get("/tasks/{task_id}/checkpoints")
+def checkpoints(task_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    from app.models import AgentTaskCheckpoint
+
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    rows = (
+        db.query(AgentTaskCheckpoint)
+        .filter(AgentTaskCheckpoint.task_id == task_id)
+        .order_by(AgentTaskCheckpoint.id.asc())
+        .all()
+    )
+    return [
+        {"id": row.id, "step_index": row.step_index, "state_json": row.state_json, "created_at": row.created_at.isoformat()}
+        for row in rows
+    ]

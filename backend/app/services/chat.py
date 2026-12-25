@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -15,6 +16,7 @@ from app.providers.errors import ProviderError
 from app.providers.live import stream_provider
 from app.services.context import build_system_prompt, get_personality
 from app.services.context_window import manage_history
+from app.services.spend import enforce_spend_limits
 from app.services.usage import record_usage
 
 
@@ -204,6 +206,8 @@ async def stream_assistant_reply(
         if candidate != "demo" and (not resolved.enabled or not resolved.configured):
             continue
         try:
+            if candidate != "demo":
+                enforce_spend_limits(db, candidate)
             if candidate == "demo":
                 async for token in stream_demo_reply(db, user_message, settings, names):
                     yield (token, "demo", "luna-demo")
@@ -220,6 +224,8 @@ async def stream_assistant_reply(
             async for token in stream_provider(resolved, system_prompt, history, settings.request_timeout_seconds):
                 yield (token, resolved.provider, resolved.model)
             return
+        except HTTPException:
+            raise
         except ProviderError as exc:
             last_error = exc
             if index == len(chain) - 1:

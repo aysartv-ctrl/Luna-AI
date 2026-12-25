@@ -21,6 +21,15 @@ from app.schemas import (
     TransactionIn,
     TransactionOut,
 )
+from app.services.accounting import (
+    apply_payment,
+    create_credit_note,
+    issue_invoice,
+    receivables_aging,
+    reverse_payment,
+    serialize_payment,
+    void_invoice,
+)
 from app.services.business import (
     export_csv,
     financial_summary,
@@ -30,6 +39,7 @@ from app.services.business import (
     profit_and_loss,
     summary_pdf,
 )
+from app.models import Payment
 
 
 router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(require_auth)])
@@ -428,6 +438,8 @@ def create_invoice(payload: dict, db: Session = Depends(get_db)) -> dict:
         status=str(payload.get("status") or "draft"),
         currency=normalize_currency(payload.get("currency")),
         notes=str(payload.get("notes") or ""),
+        due_date=str(payload.get("due_date") or "") or None,
+        issued_on=str(payload.get("issued_on") or "") or None,
     )
     db.add(invoice)
     db.commit()
@@ -456,3 +468,50 @@ def invoice_pdf_export(invoice_id: int, db: Session = Depends(get_db)) -> Respon
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{invoice.number}.pdf"'},
     )
+
+
+@router.get("/receivables-aging")
+def aging(as_of: str | None = None, db: Session = Depends(get_db)) -> dict:
+    return receivables_aging(db, as_of)
+
+
+@router.post("/invoices/{invoice_id}/issue")
+def issue(invoice_id: int, payload: dict | None = None, db: Session = Depends(get_db)) -> dict:
+    payload = payload or {}
+    return issue_invoice(db, invoice_id, payload.get("due_date"))
+
+
+@router.post("/invoices/{invoice_id}/void")
+def void(invoice_id: int, payload: dict | None = None, db: Session = Depends(get_db)) -> dict:
+    payload = payload or {}
+    return void_invoice(db, invoice_id, str(payload.get("reason") or ""))
+
+
+@router.post("/invoices/{invoice_id}/credit-note")
+def credit_note(invoice_id: int, payload: dict | None = None, db: Session = Depends(get_db)) -> dict:
+    payload = payload or {}
+    amount = payload.get("amount")
+    return create_credit_note(db, invoice_id, float(amount) if amount is not None else None, str(payload.get("reason") or ""))
+
+
+@router.post("/payments")
+def create_payment(payload: dict, db: Session = Depends(get_db)) -> dict:
+    return apply_payment(
+        db,
+        customer_id=payload.get("customer_id"),
+        invoice_id=payload.get("invoice_id"),
+        tenders=payload.get("tenders") or [],
+        matching=str(payload.get("matching") or "explicit"),
+        currency=str(payload.get("currency") or "XCD"),
+        notes=str(payload.get("notes") or ""),
+    )
+
+
+@router.get("/payments")
+def list_payments(db: Session = Depends(get_db)) -> list[dict]:
+    return [serialize_payment(item) for item in db.query(Payment).order_by(Payment.id.desc()).all()]
+
+
+@router.post("/payments/{payment_id}/reverse")
+def reverse(payment_id: int, db: Session = Depends(get_db)) -> dict:
+    return reverse_payment(db, payment_id)

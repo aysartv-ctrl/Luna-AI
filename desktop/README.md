@@ -1,11 +1,27 @@
 # Luna AI desktop packaging
 
-Luna AI can run in a browser or as a lightweight desktop shell.
+Luna AI can run in a browser or as a desktop app. The packaged app starts a bundled FastAPI sidecar and does not require terminal commands.
 
 ## What this folder contains
 
-- `src-tauri/` — Tauri 2 project that opens the local Luna workspace
-- The desktop shell expects the FastAPI backend to be available at `http://127.0.0.1:8000`
+- `src-tauri/` — Tauri 2 project
+- The release workflow builds a PyInstaller `luna-backend` sidecar and embeds it with Tauri `externalBin`
+
+## Zero-terminal launch
+
+On start, the desktop shell:
+
+1. Chooses a free localhost port
+2. Starts `luna-backend` with `LUNA_DATA_DIR` set to the OS app-data folder
+3. Waits for `/api/health`
+4. Points the WebView at that local backend
+5. Stops the backend on exit
+
+Data directories:
+
+- Windows: `%APPDATA%\LunaAI`
+- macOS: `~/Library/Application Support/LunaAI`
+- Linux: `~/.local/share/luna-ai`
 
 ## Local development
 
@@ -22,21 +38,17 @@ npm run tauri dev
 
 ## Building installers
 
-Desktop binaries must be built on the target operating system:
+Desktop binaries must be built on the target operating system. Use `.github/workflows/release-desktop.yml`.
 
-| Target | CI runner | Notes |
+| Target | CI runner | Artifacts |
 | --- | --- | --- |
-| Windows 10/11 | `windows-latest` | Priority target. Produces `.msi` / `.exe`. |
-| macOS | `macos-latest` | Produces `.dmg` / `.app`. |
-| Linux | `ubuntu-latest` | Needs WebKitGTK development packages. |
+| Windows 10/11 x64 | `windows-latest` | NSIS `.exe` and WiX `.msi` |
+| macOS | `macos-latest` | `.dmg` |
+| Linux | `ubuntu-latest` | `.AppImage` and `.deb` |
 
-This repository includes `.github/workflows/desktop.yml` for those native runners.
-
-A 16 GB RAM machine with an older CPU is enough. Cloud AI does not need a dedicated GPU. Local Ollama models are optional and depend on the model size.
+Installer binaries are verified only after that workflow compiles them. Local `cargo check` does not produce installers.
 
 ## Browser deployment
-
-The same backend can serve the built frontend:
 
 ```bash
 cd frontend && npm run build

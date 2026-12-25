@@ -19,6 +19,7 @@ export function ChatPage() {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [editingId, setEditingId] = useState<number | null>(null)
   const [demoNotice, setDemoNotice] = useState(true)
+  const [replyMode, setReplyMode] = useState<'demo' | 'live'>('demo')
   const [historyOpen, setHistoryOpen] = useState(true)
   const latestAssistantRef = useRef<HTMLElement | null>(null)
   const [folders, setFolders] = useState<Folder[]>([])
@@ -84,7 +85,8 @@ export function ChatPage() {
           onMeta: (meta) => {
             conversationId = Number(meta.conversation_id)
             setActiveId(conversationId)
-            setDemoNotice(Boolean(meta.demo))
+            setDemoNotice(Boolean(meta.demo) || meta.mode === 'demo')
+            setReplyMode(meta.mode === 'live' ? 'live' : 'demo')
           },
           onToken: (token) => setStreaming((current) => current + token),
           onError: (detail) => setError(detail),
@@ -241,7 +243,10 @@ export function ChatPage() {
             </div>
             <p className="text-xs text-slate-500">
               {provider} / {model}
-              {demoNotice || provider === 'demo' ? ' · Demo Mode' : ''}
+              {' '}
+              <span className={`rounded-full px-2 py-0.5 text-[11px] ${replyMode === 'live' && provider !== 'demo' ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-700'}`}>
+                {replyMode === 'live' && provider !== 'demo' && !demoNotice ? 'Live AI' : 'Demo / Simulated'}
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -316,7 +321,7 @@ export function ChatPage() {
             >
               <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-500">
                 <span>
-                  {message.role === 'user' ? 'You' : message.is_demo ? 'Luna · Demo Mode' : 'Luna'}
+                  {message.role === 'user' ? 'You' : message.is_demo ? 'Luna · Demo / Simulated' : 'Luna · Live AI'}
                 </span>
                 {message.role === 'user' && (
                   <button
@@ -336,7 +341,7 @@ export function ChatPage() {
           ))}
           {streaming && (
             <article ref={latestAssistantRef} className="max-w-3xl rounded-2xl bg-slate-100 px-4 py-3 dark:bg-navy-800">
-              <p className="mb-1 text-xs text-slate-500">{provider === 'demo' ? 'Luna · Demo Mode' : 'Luna'}</p>
+              <p className="mb-1 text-xs text-slate-500">{replyMode === 'live' && provider !== 'demo' ? 'Luna · Live AI' : 'Luna · Demo / Simulated'}</p>
               <MarkdownView content={streaming} />
             </article>
           )}

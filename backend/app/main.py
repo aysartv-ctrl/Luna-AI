@@ -15,9 +15,10 @@ from app.database import SessionLocal, init_db
 from app.logging_setup import configure_logging
 from app.pillow_guard import apply_pillow_guards
 from app.ratelimit import RateLimitMiddleware
-from app.routers import agents, auth, business, chat, conversations, files, health, memory, productivity, usage
+from app.routers import agents, auth, backup, business, chat, conversations, files, health, memory, productivity, usage
 from app.routers import settings as settings_router
 from app.seed import seed_defaults
+from app.services.agent_worker import start_agent_worker, stop_agent_worker
 from app.services.agents import recover_interrupted
 
 
@@ -32,13 +33,17 @@ async def lifespan(_app: FastAPI):
         recover_interrupted(db)
     finally:
         db.close()
+    start_agent_worker()
     yield
+    stop_agent_worker()
 
 
 def create_app() -> FastAPI:
     apply_pillow_guards()
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="2.0.0", lifespan=lifespan)
+    from app import __version__
+
+    app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
     app.add_middleware(RateLimitMiddleware)
 
     @app.middleware("http")
@@ -71,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(productivity.router)
     app.include_router(agents.router)
     app.include_router(usage.router)
+    app.include_router(backup.router)
 
     static_dir = Path(settings.static_dir)
     assets_dir = static_dir / "assets"
