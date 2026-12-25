@@ -10,6 +10,8 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  FolderOpen,
+  Gauge,
   Settings,
   Sparkles,
   Sun,
@@ -26,6 +28,8 @@ const NAV = [
   { to: '/business', label: 'Business', icon: Briefcase },
   { to: '/productivity', label: 'Productivity', icon: CheckSquare },
   { to: '/agents', label: 'Agents', icon: Bot },
+  { to: '/files', label: 'Files', icon: FolderOpen },
+  { to: '/usage', label: 'Usage', icon: Gauge },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -42,7 +46,14 @@ export function Layout() {
   }, [dark])
 
   useEffect(() => {
-    api<Health>('/api/health').then(setHealth).catch(() => setHealth(null))
+    api<Health>('/api/health')
+      .then((next) => {
+        setHealth(next)
+        if (next.auth_required && !localStorage.getItem('luna.apiToken') && window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
+      })
+      .catch(() => setHealth(null))
   }, [])
 
   useEffect(() => {

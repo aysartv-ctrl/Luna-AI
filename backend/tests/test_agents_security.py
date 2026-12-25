@@ -19,7 +19,7 @@ def test_agent_queue_progress_and_logs(client):
     assert ran.status_code == 200
     assert ran.json()["status"] == "completed"
     assert ran.json()["progress"] == 100
-    assert "simulated" in ran.json()["result"].lower()
+    assert "local tools" in ran.json()["result"].lower() or "research report" in ran.json()["result"].lower()
 
     logs = client.get(f"/api/agents/tasks/{task_id}/logs").json()
     assert logs

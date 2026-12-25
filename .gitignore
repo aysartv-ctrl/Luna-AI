@@ -17,6 +17,7 @@ __pycache__/
 data/*.db
 data/*.db-*
 data/uploads/
+data/.luna_encryption_key
 *.sqlite
 *.sqlite3
 
@@ -24,6 +25,10 @@ data/uploads/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/test-results/
+frontend/playwright-report/
+desktop/node_modules/
+desktop/src-tauri/target/
 
 # OS / editor
 .DS_Store

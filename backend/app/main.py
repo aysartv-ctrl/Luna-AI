@@ -13,9 +13,11 @@ from fastapi.staticfiles import StaticFiles
 from app.config import get_settings
 from app.database import SessionLocal, init_db
 from app.logging_setup import configure_logging
-from app.routers import agents, business, chat, conversations, files, health, memory, productivity
+from app.ratelimit import RateLimitMiddleware
+from app.routers import agents, auth, business, chat, conversations, files, health, memory, productivity, usage
 from app.routers import settings as settings_router
 from app.seed import seed_defaults
+from app.services.agents import recover_interrupted
 
 
 @asynccontextmanager
@@ -25,6 +27,7 @@ async def lifespan(_app: FastAPI):
     db = SessionLocal()
     try:
         seed_defaults(db)
+        recover_interrupted(db)
     finally:
         db.close()
     yield
@@ -32,7 +35,8 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version="2.0.0", lifespan=lifespan)
+    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list or ["*"],
@@ -42,6 +46,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(conversations.router)
     app.include_router(chat.router)
     app.include_router(files.router)
@@ -50,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(business.router)
     app.include_router(productivity.router)
     app.include_router(agents.router)
+    app.include_router(usage.router)
 
     static_dir = Path(settings.static_dir)
     assets_dir = static_dir / "assets"

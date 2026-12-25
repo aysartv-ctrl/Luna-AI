@@ -24,12 +24,14 @@ class ConversationCreate(BaseModel):
     title: str = "New conversation"
     provider: str = "demo"
     model: str = "luna-demo"
+    folder_id: int | None = None
 
 
 class ConversationUpdate(BaseModel):
     title: str | None = None
     provider: str | None = None
     model: str | None = None
+    folder_id: int | None = None
 
 
 class MessageOut(ORMModel):
@@ -50,6 +52,8 @@ class ConversationOut(ORMModel):
     title: str
     provider: str
     model: str
+    folder_id: int | None = None
+    summary: str = ""
     created_at: datetime
     updated_at: datetime
     messages: list[MessageOut] = []
@@ -60,6 +64,7 @@ class ConversationSummary(ORMModel):
     title: str
     provider: str
     model: str
+    folder_id: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -82,6 +87,7 @@ class MemoryCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     tags: str = ""
     source: str = "user"
+    category: str | None = None
     enabled: bool = True
 
 
@@ -96,6 +102,7 @@ class MemoryOut(ORMModel):
     content: str
     tags: str
     source: str
+    category: str = "general"
     enabled: bool
     created_at: datetime
     updated_at: datetime
@@ -113,6 +120,10 @@ class PersonalityUpdate(BaseModel):
     memory_enabled: bool | None = None
     memory_auto_save: bool | None = None
     memory_max_inject: int | None = Field(default=None, ge=0, le=20)
+    fallback_providers: str | None = None
+    context_token_limit: int | None = Field(default=None, ge=500, le=32000)
+    memory_retention_days: int | None = Field(default=None, ge=0, le=3650)
+    currency: str | None = None
 
 
 class PersonalityOut(ORMModel):
@@ -128,6 +139,10 @@ class PersonalityOut(ORMModel):
     memory_enabled: bool
     memory_auto_save: bool
     memory_max_inject: int
+    fallback_providers: str = "demo"
+    context_token_limit: int = 6000
+    memory_retention_days: int = 0
+    currency: str = "USD"
 
 
 class ProviderUpdate(BaseModel):
@@ -246,6 +261,7 @@ class FinancialSummary(BaseModel):
     customer_receivables: float
     inventory_value: float
     low_stock_count: int
+    sales_total: float = 0.0
 
 
 class TodoIn(BaseModel):
@@ -346,11 +362,21 @@ class AgentPermissionOut(ORMModel):
 
 
 class AgentTaskCreate(BaseModel):
-    agent_type: Literal["research", "coding", "planning", "business_analysis", "task_execution"]
+    agent_type: Literal[
+        "research",
+        "coding",
+        "planning",
+        "business_analysis",
+        "task_execution",
+        "data_analysis",
+        "debugging",
+        "quality_assurance",
+    ]
     title: str = Field(min_length=1, max_length=200)
     instructions: str = Field(min_length=1, max_length=8000)
     sensitive: bool = False
     destructive: bool = False
+    max_steps: int = Field(default=8, ge=1, le=20)
 
 
 class AgentTaskOut(ORMModel):
@@ -364,6 +390,9 @@ class AgentTaskOut(ORMModel):
     sensitive: bool
     requires_approval: bool
     approved: bool
+    max_steps: int = 8
+    current_step: int = 0
+    interrupted: bool = False
     created_at: datetime
     updated_at: datetime
 

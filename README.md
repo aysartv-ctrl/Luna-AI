@@ -1,118 +1,62 @@
 # Luna AI
 
-Luna AI is an open-source, local-first assistant for chat, memory, personality, business tracking, productivity, and a controlled multi-agent queue. It runs on ordinary consumer computers and does not require a local GPU. Cloud inference uses official provider APIs with keys you supply. Demo Mode works with no paid keys.
+Luna AI is an open-source, local-first assistant for chat, memory, business management, productivity, and controlled multi-agent work. It runs on ordinary computers with 16 GB RAM and an older CPU. Cloud AI does not need a dedicated GPU.
+
+![Chat workspace in Demo Mode](docs/screenshots/chat.png)
 
 ## Features
 
-- Streaming AI chat (SSE) with Markdown, syntax-highlighted code blocks, and copy buttons
-- Conversation history, search, rename, delete, message editing, regeneration, and Markdown/JSON export
-- Safe file attachments with type, size, filename, and magic-byte checks
-- Official integrations for OpenAI, Anthropic, Google Gemini, xAI Grok, Ollama, and OpenAI-compatible endpoints
-- Clearly labeled Demo Mode that exercises chat, storage, memory, personality, business tools, productivity tools, and the agent queue
-- Persistent SQLite memory with retrieval, editing, and user control
-- Personality settings: name, style, length, instructions, language, default provider and model
-- Business tools: income, expenses, debts, customers, inventory, tasks, notes, summaries, CSV export
-- Productivity tools: todos, projects, notes, daily plans, in-app reminders, searchable knowledge
-- Controlled agents with a shared queue, logs, permissions, and human-approval gates
-- Optional bearer-token authentication for remote deployments
-
-## Stack
-
-- Backend: Python, FastAPI, SQLite, SQLAlchemy, Pydantic, Pytest
-- Frontend: React, TypeScript, Tailwind CSS, Vite
-- Packaging: Docker, docker-compose, GitHub Actions
+- Streaming chat with Markdown, code copy, folders, search, edit, regenerate, and export
+- Official provider adapters for OpenAI, Anthropic, Gemini, xAI Grok, Ollama, and OpenAI-compatible endpoints
+- Provider fallback, context summarization, and estimated token/cost tracking
+- Clearly labeled Demo Mode with no paid API keys
+- Long-term memory with semantic search, duplicate detection, retention, and JSON import/export
+- Multi-step agents that run real local tools, with approval gates for sensitive work
+- Business dashboard with customers, suppliers, sales, invoices, P&L, CSV/PDF export, and USD/XCD
+- Encrypted API key storage, optional session auth, rate limiting, and upload validation
+- Browser deployment and Tauri desktop packaging for Windows, macOS, and Linux
 
 ## Quick start
 
-### 1. Backend
+See [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-cd backend
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-### 2. Frontend (development)
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://127.0.0.1:5173`. The Vite dev server proxies `/api` to the backend.
-
-### 3. Combined production-style run
-
-```bash
 cd frontend && npm install && npm run build && cd ..
-cd backend
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. FastAPI serves the built UI and the API.
+Open `http://127.0.0.1:8000`.
 
-### Docker
+## Screenshots
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+![Business dashboard](docs/screenshots/business.png)
+![Agent dashboard](docs/screenshots/agents.png)
+![Usage dashboard](docs/screenshots/usage.png)
 
-## Demo Mode
+## Documentation
 
-If no real provider key is configured, Luna stays in Demo Mode. Demo replies always include a banner stating that the text is simulated locally and is not output from a real AI model.
-
-Useful demo commands:
-
-- `/help`
-- `/remember shop opens at 9`
-- `/todo buy receipt paper`
-- `/income 120 weekend sales`
-- `/expense 18 supplies`
-- `/summary`
-- `/agent research summarize inventory risks`
-
-## Provider keys
-
-Add keys in **Providers** or in `.env`:
-
-- `OPENAI_API_KEY`
-- `ANTHROPIC_API_KEY`
-- `GOOGLE_API_KEY`
-- `XAI_API_KEY`
-- `OLLAMA_BASE_URL`
-- `OPENAI_COMPATIBLE_BASE_URL` and `OPENAI_COMPATIBLE_API_KEY`
-
-Luna never hardcodes credentials. Saved keys are masked in API responses.
+- [Quick start](docs/QUICKSTART.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [API overview](docs/API.md)
+- [Desktop packaging](desktop/README.md)
+- [Security](SECURITY.md)
+- [Development status](DEVELOPMENT_STATUS.md)
 
 ## Tests
 
 ```bash
-cd backend
-pytest -q
-
-cd ../frontend
-npm run typecheck
-npm run build
+cd backend && pytest -q
+cd ../frontend && npm run typecheck && npm test && npm run build
 ```
 
-## Security
+Browser tests, after the app is running:
 
-Read [SECURITY.md](SECURITY.md) before exposing Luna beyond localhost. Set `LUNA_API_KEY` for remote use, keep `.env` private, and treat the local SQLite database as sensitive.
-
-## Project layout
-
-```text
-backend/                 FastAPI application and tests
-frontend/                React + TypeScript UI
-data/                    Local SQLite database and uploads (gitignored)
-.github/workflows/ci.yml CI for pytest and frontend build
-Dockerfile
-docker-compose.yml
+```bash
+cd frontend && npx playwright install chromium && npm run test:e2e
 ```
 
 ## License

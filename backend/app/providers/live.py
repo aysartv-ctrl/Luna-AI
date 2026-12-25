@@ -9,10 +9,7 @@ from typing import Any
 import httpx
 
 from app.providers.catalog import ResolvedProvider
-
-
-class ProviderError(RuntimeError):
-    pass
+from app.providers.errors import ProviderError, classify_exception, classify_status
 
 
 def _headers_openai(api_key: str | None) -> dict[str, str]:
@@ -20,6 +17,13 @@ def _headers_openai(api_key: str | None) -> dict[str, str]:
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     return headers
+
+
+async def _raise_for_status(response: httpx.Response, provider: str) -> None:
+    if response.status_code >= 400:
+        body = (await response.aread()).decode("utf-8", errors="replace")[:400]
+        error = classify_status(response.status_code, body)
+        raise ProviderError(f"{provider}: {error}", error.kind, error.status_code)
 
 
 async def stream_openai_compatible(
@@ -31,25 +35,28 @@ async def stream_openai_compatible(
     base = (resolved.base_url or default_base).rstrip("/")
     url = f"{base}/chat/completions"
     payload = {"model": resolved.model, "messages": messages, "stream": True}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", url, headers=_headers_openai(resolved.api_key), json=payload) as response:
-            if response.status_code >= 400:
-                body = (await response.aread()).decode("utf-8", errors="replace")[:400]
-                raise ProviderError(f"{resolved.provider} request failed ({response.status_code}): {body}")
-            async for line in response.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if not data or data == "[DONE]":
-                    continue
-                try:
-                    parsed = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                delta = parsed.get("choices", [{}])[0].get("delta", {})
-                text = delta.get("content")
-                if text:
-                    yield text
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", url, headers=_headers_openai(resolved.api_key), json=payload) as response:
+                await _raise_for_status(response, resolved.provider)
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        parsed = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    delta = parsed.get("choices", [{}])[0].get("delta", {})
+                    text = delta.get("content")
+                    if text:
+                        yield text
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
 
 
 async def stream_anthropic(
@@ -59,7 +66,7 @@ async def stream_anthropic(
     timeout: float,
 ) -> AsyncIterator[str]:
     if not resolved.api_key:
-        raise ProviderError("Anthropic API key is not configured")
+        raise ProviderError("Anthropic API key is not configured", "auth")
     converted = [item for item in messages if item["role"] != "system"]
     payload = {
         "model": resolved.model,
@@ -73,27 +80,30 @@ async def stream_anthropic(
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
     }
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream(
-            "POST", "https://api.anthropic.com/v1/messages", headers=headers, json=payload
-        ) as response:
-            if response.status_code >= 400:
-                body = (await response.aread()).decode("utf-8", errors="replace")[:400]
-                raise ProviderError(f"anthropic request failed ({response.status_code}): {body}")
-            async for line in response.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if not data:
-                    continue
-                try:
-                    parsed = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                if parsed.get("type") == "content_block_delta":
-                    text = parsed.get("delta", {}).get("text")
-                    if text:
-                        yield text
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST", "https://api.anthropic.com/v1/messages", headers=headers, json=payload
+            ) as response:
+                await _raise_for_status(response, "anthropic")
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data:
+                        continue
+                    try:
+                        parsed = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    if parsed.get("type") == "content_block_delta":
+                        text = parsed.get("delta", {}).get("text")
+                        if text:
+                            yield text
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
 
 
 async def stream_gemini(
@@ -103,7 +113,7 @@ async def stream_gemini(
     timeout: float,
 ) -> AsyncIterator[str]:
     if not resolved.api_key:
-        raise ProviderError("Google Gemini API key is not configured")
+        raise ProviderError("Google Gemini API key is not configured", "auth")
     contents: list[dict[str, Any]] = []
     for item in messages:
         if item["role"] == "system":
@@ -118,29 +128,32 @@ async def stream_gemini(
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
     }
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", url, json=payload) as response:
-            if response.status_code >= 400:
-                body = (await response.aread()).decode("utf-8", errors="replace")[:400]
-                raise ProviderError(f"gemini request failed ({response.status_code}): {body}")
-            async for line in response.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if not data:
-                    continue
-                try:
-                    parsed = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                candidates = parsed.get("candidates") or []
-                if not candidates:
-                    continue
-                parts = candidates[0].get("content", {}).get("parts") or []
-                for part in parts:
-                    text = part.get("text")
-                    if text:
-                        yield text
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", url, json=payload) as response:
+                await _raise_for_status(response, "gemini")
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data:
+                        continue
+                    try:
+                        parsed = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    candidates = parsed.get("candidates") or []
+                    if not candidates:
+                        continue
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    for part in parts:
+                        text = part.get("text")
+                        if text:
+                            yield text
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
 
 
 async def stream_ollama(
@@ -150,21 +163,24 @@ async def stream_ollama(
 ) -> AsyncIterator[str]:
     base = (resolved.base_url or "http://127.0.0.1:11434").rstrip("/")
     payload = {"model": resolved.model, "messages": messages, "stream": True}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", f"{base}/api/chat", json=payload) as response:
-            if response.status_code >= 400:
-                body = (await response.aread()).decode("utf-8", errors="replace")[:400]
-                raise ProviderError(f"ollama request failed ({response.status_code}): {body}")
-            async for line in response.aiter_lines():
-                if not line.strip():
-                    continue
-                try:
-                    parsed = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                text = (parsed.get("message") or {}).get("content")
-                if text:
-                    yield text
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", f"{base}/api/chat", json=payload) as response:
+                await _raise_for_status(response, "ollama")
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        parsed = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    text = (parsed.get("message") or {}).get("content")
+                    if text:
+                        yield text
+    except ProviderError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise classify_exception(exc) from exc
 
 
 async def stream_provider(
@@ -176,19 +192,19 @@ async def stream_provider(
     messages = [{"role": "system", "content": system_prompt}, *history]
     if resolved.provider == "openai":
         if not resolved.api_key:
-            raise ProviderError("OpenAI API key is not configured")
+            raise ProviderError("OpenAI API key is not configured", "auth")
         async for token in stream_openai_compatible(resolved, messages, timeout, "https://api.openai.com/v1"):
             yield token
         return
     if resolved.provider == "grok":
         if not resolved.api_key:
-            raise ProviderError("xAI API key is not configured")
+            raise ProviderError("xAI API key is not configured", "auth")
         async for token in stream_openai_compatible(resolved, messages, timeout, "https://api.x.ai/v1"):
             yield token
         return
     if resolved.provider == "openai_compatible":
         if not resolved.base_url:
-            raise ProviderError("OpenAI-compatible base URL is not configured")
+            raise ProviderError("OpenAI-compatible base URL is not configured", "request")
         async for token in stream_openai_compatible(resolved, messages, timeout, resolved.base_url):
             yield token
         return
@@ -204,4 +220,4 @@ async def stream_provider(
         async for token in stream_ollama(resolved, messages, timeout):
             yield token
         return
-    raise ProviderError(f"Unsupported provider: {resolved.provider}")
+    raise ProviderError(f"Unsupported provider: {resolved.provider}", "request")

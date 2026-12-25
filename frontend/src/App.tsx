@@ -7,7 +7,10 @@ import { MemoryPage } from './pages/MemoryPage'
 import { PersonalityPage } from './pages/PersonalityPage'
 import { ProductivityPage } from './pages/ProductivityPage'
 import { ProvidersPage } from './pages/ProvidersPage'
+import { FilesPage } from './pages/FilesPage'
+import { LoginPage } from './pages/LoginPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { UsagePage } from './pages/UsagePage'
 
 export default function App() {
   return (
@@ -21,6 +24,9 @@ export default function App() {
           <Route path="/business" element={<BusinessPage />} />
           <Route path="/productivity" element={<ProductivityPage />} />
           <Route path="/agents" element={<AgentsPage />} />
+          <Route path="/files" element={<FilesPage />} />
+          <Route path="/usage" element={<UsagePage />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

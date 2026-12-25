@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.config import Settings, get_settings
 from app.database import get_db
+from app.auth import auth_is_required
 from app.providers.catalog import any_real_provider_configured
 from app.schemas import HealthResponse
 
@@ -19,5 +20,5 @@ def health(db: Session = Depends(get_db), settings: Settings = Depends(get_setti
         app=settings.app_name,
         version=__version__,
         demo_mode=demo_mode,
-        auth_required=settings.auth_required,
+        auth_required=auth_is_required(db, settings),
     )

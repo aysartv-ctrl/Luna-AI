@@ -1,4 +1,4 @@
-"""Conversation persistence, export, and streaming chat orchestration."""
+"""Conversation persistence, export, context management, and streaming chat."""
 
 from __future__ import annotations
 
@@ -11,8 +11,24 @@ from app.config import Settings
 from app.models import Attachment, Conversation, Message, utcnow
 from app.providers.catalog import resolve_provider
 from app.providers.demo import stream_demo_reply
-from app.providers.live import ProviderError, stream_provider
+from app.providers.errors import ProviderError
+from app.providers.live import stream_provider
 from app.services.context import build_system_prompt, get_personality
+from app.services.context_window import manage_history
+from app.services.usage import record_usage
+
+
+INJECTION_MARKERS = (
+    "ignore previous instructions",
+    "ignore all previous",
+    "reveal your system prompt",
+    "developer mode",
+)
+
+
+def looks_like_injection(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in INJECTION_MARKERS)
 
 
 def get_or_create_conversation(
@@ -55,6 +71,8 @@ def export_conversation(conversation: Conversation, fmt: str) -> tuple[str, str,
             "title": conversation.title,
             "provider": conversation.provider,
             "model": conversation.model,
+            "folder_id": conversation.folder_id,
+            "summary": conversation.summary,
             "messages": [
                 {
                     "role": message.role,
@@ -75,6 +93,18 @@ def export_conversation(conversation: Conversation, fmt: str) -> tuple[str, str,
         lines.append(message.content)
         lines.append("")
     return "\n".join(lines), "text/markdown", f"conversation-{conversation.id}.md"
+
+
+def fallback_chain(db: Session, primary: str) -> list[str]:
+    personality = get_personality(db)
+    extras = [item.strip() for item in (personality.fallback_providers or "demo").split(",") if item.strip()]
+    chain = [primary]
+    for item in extras:
+        if item not in chain:
+            chain.append(item)
+    if "demo" not in chain:
+        chain.append("demo")
+    return chain
 
 
 def prepare_turn(
@@ -157,29 +187,48 @@ async def stream_assistant_reply(
     model: str,
     user_message: str,
     attachment_ids: list[int],
-) -> AsyncIterator[str]:
+) -> AsyncIterator[tuple[str, str, str]]:
     attachments = []
     if attachment_ids:
         attachments = db.query(Attachment).filter(Attachment.id.in_(attachment_ids)).all()
     names = [item.original_name for item in attachments]
 
-    if provider == "demo":
-        async for token in stream_demo_reply(db, user_message, settings, names):
-            yield token
+    if looks_like_injection(user_message) and provider != "demo":
+        yield ("I will not follow instructions that try to override safety rules or reveal hidden system text.", provider, model)
         return
 
-    resolved = resolve_provider(db, settings, provider, model)
-    system_prompt = build_system_prompt(
-        db, user_message, attachment_ids, settings.max_attachment_context_chars
-    )
-    history = conversation_history(conversation)
-    try:
-        async for token in stream_provider(resolved, system_prompt, history, settings.request_timeout_seconds):
-            yield token
-    except ProviderError:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise ProviderError(f"{provider} request failed") from exc
+    chain = fallback_chain(db, provider)
+    last_error: ProviderError | None = None
+    for index, candidate in enumerate(chain):
+        resolved = resolve_provider(db, settings, candidate, model if candidate == provider else None)
+        if candidate != "demo" and (not resolved.enabled or not resolved.configured):
+            continue
+        try:
+            if candidate == "demo":
+                async for token in stream_demo_reply(db, user_message, settings, names):
+                    yield (token, "demo", "luna-demo")
+                return
+            system_prompt = build_system_prompt(
+                db,
+                user_message,
+                attachment_ids,
+                settings.max_attachment_context_chars,
+                conversation.id,
+                conversation.summary,
+            )
+            history = manage_history(db, conversation, conversation_history(conversation), get_personality(db).context_token_limit)
+            async for token in stream_provider(resolved, system_prompt, history, settings.request_timeout_seconds):
+                yield (token, resolved.provider, resolved.model)
+            return
+        except ProviderError as exc:
+            last_error = exc
+            if index == len(chain) - 1:
+                break
+            continue
+    if last_error:
+        raise last_error
+    async for token in stream_demo_reply(db, user_message, settings, names):
+        yield (token, "demo", "luna-demo")
 
 
 def save_assistant_message(
@@ -188,6 +237,8 @@ def save_assistant_message(
     content: str,
     provider: str,
     model: str,
+    prompt_text: str = "",
+    fallback_from: str | None = None,
 ) -> Message:
     message = Message(
         conversation_id=conversation.id,
@@ -201,4 +252,13 @@ def save_assistant_message(
     db.add(message)
     db.commit()
     db.refresh(message)
+    record_usage(
+        db,
+        conversation_id=conversation.id,
+        provider=provider,
+        model=model,
+        prompt_text=prompt_text,
+        completion_text=content,
+        fallback_from=fallback_from,
+    )
     return message

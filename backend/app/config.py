@@ -29,7 +29,13 @@ class Settings(BaseSettings):
     static_dir: Path = Field(default=ROOT_DIR / "frontend" / "dist")
 
     luna_api_key: str | None = None
+    luna_encryption_key: str | None = None
+    luna_auth_required: bool = False
+    session_ttl_hours: int = 24
+    rate_limit_per_minute: int = 180
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000"
+    workspace_root: Path = Field(default=ROOT_DIR)
+    allow_agent_file_writes: bool = False
 
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
@@ -51,7 +57,7 @@ class Settings(BaseSettings):
 
     @property
     def auth_required(self) -> bool:
-        return bool(self.luna_api_key)
+        return bool(self.luna_api_key) or self.luna_auth_required
 
 
 @lru_cache

@@ -12,7 +12,9 @@ from app.schemas import (
     AgentTaskOut,
     ApprovalDecision,
 )
-from app.services.agents import approve_task, enqueue_task, run_task
+from app.database import SessionLocal
+from app.models import AgentStep
+from app.services.agents import approve_task, enqueue_task, recover_interrupted, run_task, run_tasks_parallel
 
 
 router = APIRouter(prefix="/api/agents", tags=["agents"], dependencies=[Depends(require_auth)])
@@ -51,6 +53,7 @@ def create_task(payload: AgentTaskCreate, db: Session = Depends(get_db)) -> Agen
         instructions=payload.instructions,
         sensitive=payload.sensitive,
         destructive=payload.destructive,
+        max_steps=payload.max_steps,
     )
 
 
@@ -83,12 +86,44 @@ def decide_task(task_id: int, payload: ApprovalDecision, db: Session = Depends(g
     return approve_task(db, task, payload.approved, payload.note)
 
 
+@router.get("/tasks/{task_id}/steps")
+def get_steps(task_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    steps = db.query(AgentStep).filter(AgentStep.task_id == task_id).order_by(AgentStep.step_index.asc()).all()
+    return [
+        {
+            "id": step.id,
+            "step_index": step.step_index,
+            "tool_name": step.tool_name,
+            "status": step.status,
+            "output_text": step.output_text,
+        }
+        for step in steps
+    ]
+
+
 @router.post("/tasks/{task_id}/run", response_model=AgentTaskOut)
 def execute_task(task_id: int, db: Session = Depends(get_db)) -> AgentTask:
     task = db.get(AgentTask, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return run_task(db, task)
+
+
+@router.post("/run-parallel")
+def run_parallel(payload: dict, db: Session = Depends(get_db)) -> dict:
+    task_ids = payload.get("task_ids") or []
+    if not isinstance(task_ids, list) or not task_ids:
+        raise HTTPException(status_code=400, detail="task_ids is required")
+    completed = run_tasks_parallel(SessionLocal, [int(item) for item in task_ids])
+    return {"completed_ids": completed}
+
+
+@router.post("/recover")
+def recover(db: Session = Depends(get_db)) -> dict[str, int]:
+    return {"recovered": recover_interrupted(db)}
 
 
 @router.post("/tasks/{task_id}/cancel", response_model=AgentTaskOut)

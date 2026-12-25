@@ -2,40 +2,37 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest `main` branch.
+Security fixes are applied to the latest release branch.
 
 ## Reporting a vulnerability
 
-Please open a private report with the repository owner if you find a vulnerability. Do not file a public issue that includes secrets, exploit details, or personal data.
+Please report vulnerabilities privately to the repository owner. Do not include secrets, exploit payloads, or personal data in a public issue.
 
-## Security architecture
+## Architecture
 
-Luna AI is designed as a local-first assistant.
+- **Credential encryption**: Provider API keys saved in the UI are encrypted with Fernet before they are written to SQLite. The encryption key comes from `LUNA_ENCRYPTION_KEY` or `data/.luna_encryption_key`, which is created with restricted permissions and kept out of git.
+- **Authentication**: Local single-user mode stays open. Remote mode can use session login (`/api/auth/login`) or the bootstrap `LUNA_API_KEY`. Session tokens are stored hashed and expire.
+- **Rate limiting**: API routes except `/api/health` are limited per client IP.
+- **Authorization for agents**: Agents have read/write/delete/network/execute flags. Destructive actions, financial mutations, and external communications require human approval.
+- **Prompt injection guards**: Chat and agents reject or refuse common override phrases such as attempts to bypass approval or reveal hidden instructions.
+- **File and workspace access**: Uploads are type/size/magic-byte checked. Agent file tools stay inside the workspace root and cannot read `.env`, database files, or the encryption key.
+- **Logging**: Secrets are redacted from logs. Provider errors do not include request headers.
+- **Dependencies**: CI runs `pip-audit` against `requirements.txt`.
 
-- **Secrets**: API keys come from environment variables or the local settings UI. They are never hardcoded. Provider list endpoints return only a masked key.
-- **Authentication**: If `LUNA_API_KEY` is set, API routes except `/api/health` require `Authorization: Bearer <token>` or `X-API-Key`. Local single-user mode leaves auth off.
-- **Database**: SQLAlchemy ORM and bound parameters are used for persistence. User search strings are treated as values, not SQL.
-- **Uploads**: Files are limited by extension, MIME type, size, sanitized filename, and magic bytes for images and PDFs. Stored names are random UUIDs. Uploaded files are never executed.
-- **XSS**: The UI renders Markdown with `rehype-sanitize`. Raw HTML from chat or notes is not trusted.
-- **Logging**: Log messages pass through a redacting filter for common secret patterns. Provider errors are truncated and do not include request headers.
-- **Agents**: Agents have explicit permissions. Destructive or sensitive tasks enter `awaiting_approval` and cannot run until a human approves them. Current agent execution is local and does not perform destructive filesystem or payment actions.
-- **Demo Mode**: Simulated replies are labeled in the API metadata, the chat banner, and the message text.
+## Remaining limitations
 
-## Known limitations
-
-- SQLite data and uploaded files are stored unencrypted on disk. Protect the host and backups.
-- Provider API keys saved in the UI are stored in the local SQLite database. Anyone with filesystem access can read them.
-- Optional auth is a shared bearer token, not a full multi-user identity system.
-- The browser stores the optional API token in `localStorage`.
+- SQLite application data is not encrypted at rest. Protect the host and backups.
+- The encryption key file on disk can decrypt stored API keys if an attacker can read both files.
+- Session auth is a local account system, not a hosted identity provider.
 - Live provider calls send conversation text to the selected third-party API.
-- Agent runs in this release produce controlled local demonstration output. They do not browse the live web or execute arbitrary shell commands.
-- CORS defaults include local development origins. Tighten `CORS_ORIGINS` before remote deployment.
-- Demo Mode can write local todos, memories, and sample finance rows when you use the documented demo commands.
+- Agents can read workspace files allowed by the sandbox; they do not get a general shell.
+- Pillow 13.0.0 currently has advisory `GHSA-rr9w-vmjp-9cg9` with no fixed release at audit time. CI ignores that advisory until an upstream fix is published.
+- Docker was not executed in the Phase 2 development VM because the Docker daemon is unavailable there.
 
 ## Deployment checklist
 
-1. Copy `.env.example` to `.env` and keep `.env` out of git.
-2. Set a strong `LUNA_API_KEY` if the server is reachable by anyone else.
-3. Restrict `CORS_ORIGINS` to the real frontend origin.
-4. Serve over HTTPS when not on localhost.
-5. Back up `data/` securely and do not publish the SQLite file.
+1. Copy `.env.example` to `.env` and keep secrets out of git.
+2. Set `LUNA_ENCRYPTION_KEY` and enable auth for remote use.
+3. Restrict `CORS_ORIGINS`.
+4. Serve over HTTPS outside localhost.
+5. Back up `data/` securely.

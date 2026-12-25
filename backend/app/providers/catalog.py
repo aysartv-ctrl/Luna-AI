@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import ProviderConfig
+from app.crypto import decrypt_secret
 from app.security import mask_secret
 
 
@@ -78,7 +79,8 @@ def resolve_provider(db: Session, settings: Settings, provider: str, model: str 
     meta = PROVIDER_META[provider]
     env_key_name = meta["env_key"]
     env_key = getattr(settings, env_key_name) if env_key_name else None
-    api_key = (row.api_key if row and row.api_key else None) or env_key
+    stored_key = decrypt_secret(row.api_key) if row and row.api_key else None
+    api_key = stored_key or env_key
     base_url = row.base_url if row and row.base_url else None
     if provider == "ollama" and not base_url:
         base_url = settings.ollama_base_url

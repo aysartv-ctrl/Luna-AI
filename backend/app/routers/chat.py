@@ -8,7 +8,7 @@ from app.auth import require_auth
 from app.config import Settings, get_settings
 from app.database import SessionLocal, get_db
 from app.models import Conversation
-from app.providers.live import ProviderError
+from app.providers.errors import ProviderError
 from app.schemas import ChatRequest
 from app.security import sanitize_text
 from app.services.chat import prepare_turn, save_assistant_message, stream_assistant_reply
@@ -68,6 +68,8 @@ async def stream_chat(
             },
         )
         collected: list[str] = []
+        used_provider = provider
+        used_model = model
         stream_db = SessionLocal()
         try:
             live_conversation = (
@@ -79,22 +81,38 @@ async def stream_chat(
             if live_conversation is None:
                 yield _sse("error", {"detail": "Conversation not found"})
                 return
-            async for token in stream_assistant_reply(
+            async for token, used_provider, used_model in stream_assistant_reply(
                 stream_db, settings, live_conversation, provider, model, message_text, attachment_ids
             ):
                 collected.append(token)
                 yield _sse("token", {"text": token})
-            saved = save_assistant_message(stream_db, live_conversation, "".join(collected), provider, model)
+            fallback_from = provider if used_provider != provider else None
+            saved = save_assistant_message(
+                stream_db,
+                live_conversation,
+                "".join(collected),
+                used_provider,
+                used_model,
+                prompt_text=message_text,
+                fallback_from=fallback_from,
+            )
+            if fallback_from:
+                yield _sse(
+                    "fallback",
+                    {"from": fallback_from, "to": used_provider, "model": used_model},
+                )
             yield _sse(
                 "done",
                 {
                     "message_id": saved.id,
                     "conversation_id": conversation_id,
-                    "demo": provider == "demo",
+                    "demo": used_provider == "demo",
+                    "provider": used_provider,
+                    "model": used_model,
                 },
             )
         except ProviderError as exc:
-            yield _sse("error", {"detail": str(exc)})
+            yield _sse("error", {"detail": str(exc), "kind": getattr(exc, "kind", "unknown")})
         except Exception:
             yield _sse("error", {"detail": "The assistant could not complete this response."})
         finally:

@@ -2,13 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiJson } from '../api'
 import type { AgentLog, AgentPermission, AgentTask } from '../types'
 
-const TYPES = ['research', 'coding', 'planning', 'business_analysis', 'task_execution']
+const TYPES = ['research', 'coding', 'planning', 'business_analysis', 'task_execution', 'data_analysis', 'debugging', 'quality_assurance']
 
 export function AgentsPage() {
   const [tasks, setTasks] = useState<AgentTask[]>([])
   const [permissions, setPermissions] = useState<AgentPermission[]>([])
   const [logs, setLogs] = useState<AgentLog[]>([])
   const [selected, setSelected] = useState<number | null>(null)
+  const [steps, setSteps] = useState<Array<{ id: number; tool_name: string; status: string; output_text: string }>>([])
 
   async function load() {
     const [nextTasks, nextPermissions] = await Promise.all([
@@ -26,6 +27,7 @@ export function AgentsPage() {
   async function openLogs(taskId: number) {
     setSelected(taskId)
     setLogs(await api<AgentLog[]>(`/api/agents/tasks/${taskId}/logs`))
+    setSteps(await api(`/api/agents/tasks/${taskId}/steps`))
   }
 
   return (
@@ -33,8 +35,18 @@ export function AgentsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Controlled agents</h1>
         <p className="text-sm text-slate-500">
-          Agents share a local queue. Sensitive or destructive work waits for explicit human approval. Current runs use labeled demonstration output unless you later extend live tool execution.
+          Agents run real multi-step local tools against memory, business data, and the workspace. Sensitive or destructive work waits for explicit human approval.
         </p>
+        <button
+          type="button"
+          className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700"
+          onClick={async () => {
+            await apiJson('/api/agents/recover', 'POST')
+            await load()
+          }}
+        >
+          Recover interrupted sessions
+        </button>
       </div>
 
       <form
@@ -107,6 +119,15 @@ export function AgentsPage() {
             <ul className="space-y-1 text-xs">
               {logs.map((log) => (
                 <li key={log.id}>[{log.level}] {log.message}</li>
+              ))}
+            </ul>
+            <h3 className="mt-4 font-medium">Steps</h3>
+            <ul className="mt-2 space-y-2 text-xs">
+              {steps.map((step) => (
+                <li key={step.id}>
+                  {step.tool_name} · {step.status}
+                  <pre className="whitespace-pre-wrap">{step.output_text}</pre>
+                </li>
               ))}
             </ul>
           </div>

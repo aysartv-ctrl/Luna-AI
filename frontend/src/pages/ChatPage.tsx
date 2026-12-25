@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { Download, Paperclip, Pencil, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { api, apiJson, downloadUrl, streamChat, uploadFile } from '../api'
 import { MarkdownView } from '../components/MarkdownView'
-import type { Attachment, Conversation, ConversationSummary, Message, Personality, Provider } from '../types'
+import type { Attachment, Conversation, ConversationSummary, Folder, Message, Personality, Provider } from '../types'
 
 export function ChatPage() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
@@ -21,15 +21,20 @@ export function ChatPage() {
   const [demoNotice, setDemoNotice] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(true)
   const latestAssistantRef = useRef<HTMLElement | null>(null)
+  const [folders, setFolders] = useState<Folder[]>([])
+  const [folderId, setFolderId] = useState<number | ''>('')
 
   const selectedProvider = useMemo(
     () => providers.find((item) => item.provider === provider),
     [providers, provider],
   )
 
-  async function refreshList(search = query) {
-    const path = search ? `/api/conversations?q=${encodeURIComponent(search)}` : '/api/conversations'
-    setConversations(await api<ConversationSummary[]>(path))
+  async function refreshList(search = query, nextFolder: number | '' = folderId) {
+    const params = new URLSearchParams()
+    if (search) params.set('q', search)
+    if (nextFolder !== '') params.set('folder_id', String(nextFolder))
+    const queryString = params.toString()
+    setConversations(await api<ConversationSummary[]>(`/api/conversations${queryString ? `?${queryString}` : ''}`))
   }
 
   async function openConversation(id: number) {
@@ -46,11 +51,13 @@ export function ChatPage() {
       refreshList(''),
       api<Provider[]>('/api/providers'),
       api<Personality>('/api/personality'),
+      api<Folder[]>('/api/conversations/folders'),
     ])
-      .then(([, providerList, personality]) => {
+      .then(([, providerList, personality, folderList]) => {
         setProviders(providerList)
         setProvider(personality.default_provider)
         setModel(personality.default_model)
+        setFolders(folderList)
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load chat'))
   }, [])
@@ -157,6 +164,35 @@ export function ChatPage() {
             className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-sm dark:border-navy-700"
             aria-label="Search conversations"
           />
+        </div>
+        <div className="mb-3 flex gap-2">
+          <select
+            value={folderId}
+            onChange={(event) => {
+              const next = event.target.value ? Number(event.target.value) : ''
+              setFolderId(next)
+              void refreshList(query, next)
+            }}
+            className="w-full rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-sm dark:border-navy-700"
+            aria-label="Conversation folder"
+          >
+            <option value="">All folders</option>
+            {folders.map((folder) => (
+              <option key={folder.id} value={folder.id}>{folder.name}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 px-2 text-xs dark:border-navy-700"
+            onClick={async () => {
+              const name = window.prompt('Folder name')
+              if (!name) return
+              await apiJson('/api/conversations/folders', 'POST', { name })
+              setFolders(await api<Folder[]>('/api/conversations/folders'))
+            }}
+          >
+            New
+          </button>
         </div>
         <button
           type="button"

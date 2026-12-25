@@ -44,6 +44,28 @@ async def upload_file(
     return attachment
 
 
+@router.get("", response_model=list[AttachmentOut])
+def list_files(db: Session = Depends(get_db)) -> list[Attachment]:
+    return db.query(Attachment).order_by(Attachment.id.desc()).all()
+
+
+@router.delete("/{attachment_id}")
+def delete_file(
+    attachment_id: int,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, bool]:
+    attachment = db.get(Attachment, attachment_id)
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    path = Path(settings.upload_dir) / attachment.stored_name
+    if path.exists():
+        path.unlink()
+    db.delete(attachment)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/{attachment_id}", response_model=AttachmentOut)
 def get_attachment(attachment_id: int, db: Session = Depends(get_db)) -> Attachment:
     attachment = db.get(Attachment, attachment_id)

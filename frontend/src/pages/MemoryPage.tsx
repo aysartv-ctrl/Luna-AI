@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, apiJson } from '../api'
+import { api, apiJson, downloadUrl } from '../api'
 import type { Memory, Personality } from '../types'
 
 export function MemoryPage() {
@@ -47,6 +47,26 @@ export function MemoryPage() {
           Use memories during conversations
         </label>
       )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700" onClick={() => downloadUrl('/api/memories/export', 'luna-memories.json')}>
+          Export JSON
+        </button>
+        <label className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700">
+          Import JSON
+          <input
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={async (event) => {
+              const file = event.target.files?.[0]
+              if (!file) return
+              const payload = JSON.parse(await file.text()) as { memories?: unknown }
+              await apiJson('/api/memories/import', 'POST', payload)
+              await load()
+            }}
+          />
+        </label>
+      </div>
       <form onSubmit={(event) => void onSubmit(event)} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
         <textarea
           value={content}
@@ -69,7 +89,7 @@ export function MemoryPage() {
         {memories.map((memory) => (
           <article key={memory.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
             <p className="whitespace-pre-wrap text-sm">{memory.content}</p>
-            <p className="mt-2 text-xs text-slate-500">{memory.tags || 'No tags'} · {memory.enabled ? 'Enabled' : 'Disabled'}</p>
+            <p className="mt-2 text-xs text-slate-500">{memory.category || 'general'} · {memory.tags || 'No tags'} · {memory.enabled ? 'Enabled' : 'Disabled'}</p>
             <div className="mt-3 flex gap-2">
               <button
                 type="button"

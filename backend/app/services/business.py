@@ -1,14 +1,23 @@
-"""Business summaries and CSV export helpers."""
+"""Business summaries, profit and loss, invoices, and exports."""
 
 from __future__ import annotations
 
 import csv
 import io
 
+from fpdf import FPDF
 from sqlalchemy.orm import Session
 
-from app.models import Customer, Debt, InventoryItem, Transaction
+from app.models import Customer, Debt, InventoryItem, Invoice, Sale, Supplier, Transaction
 from app.schemas import csv_safe
+
+
+SUPPORTED_CURRENCIES = {"USD", "XCD"}
+
+
+def normalize_currency(value: str | None) -> str:
+    currency = (value or "USD").upper()
+    return currency if currency in SUPPORTED_CURRENCIES else "USD"
 
 
 def financial_summary(db: Session) -> dict[str, float | int]:
@@ -23,6 +32,7 @@ def financial_summary(db: Session) -> dict[str, float | int]:
     inventory = db.query(InventoryItem).all()
     inventory_value = sum(item.quantity * item.unit_cost for item in inventory)
     low_stock = sum(1 for item in inventory if item.quantity <= item.reorder_level)
+    sales_total = sum(item.total for item in db.query(Sale).all())
     return {
         "income": round(income, 2),
         "expenses": round(expenses, 2),
@@ -32,7 +42,28 @@ def financial_summary(db: Session) -> dict[str, float | int]:
         "customer_receivables": round(receivables, 2),
         "inventory_value": round(inventory_value, 2),
         "low_stock_count": low_stock,
+        "sales_total": round(sales_total, 2),
     }
+
+
+def profit_and_loss(db: Session) -> dict[str, float]:
+    summary = financial_summary(db)
+    sales_total = float(summary.get("sales_total", 0) or 0)
+    income = float(summary["income"]) + sales_total
+    expenses = float(summary["expenses"])
+    payables = sum(item.balance for item in db.query(Supplier).all() if item.balance > 0)
+    return {
+        "income": round(income, 2),
+        "sales_total": round(sales_total, 2),
+        "expenses": round(expenses, 2),
+        "gross_profit": round(income - expenses, 2),
+        "receivables": float(summary["customer_receivables"]),
+        "payables": round(payables, 2),
+    }
+
+
+def invoice_total(invoice: Invoice) -> float:
+    return round(sum(line.quantity * line.unit_price for line in invoice.lines), 2)
 
 
 def export_csv(rows: list[dict], fieldnames: list[str]) -> str:
@@ -42,3 +73,37 @@ def export_csv(rows: list[dict], fieldnames: list[str]) -> str:
     for row in rows:
         writer.writerow({key: csv_safe(row.get(key, "")) for key in fieldnames})
     return buffer.getvalue()
+
+
+def invoice_pdf(invoice: Invoice) -> bytes:
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, f"Invoice {invoice.number}", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=12)
+    pdf.cell(0, 8, f"Customer: {invoice.customer_name or 'Walk-in'}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"Currency: {invoice.currency}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"Status: {invoice.status}", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    for line in invoice.lines:
+        amount = line.quantity * line.unit_price
+        pdf.cell(0, 8, f"{line.description}  x{line.quantity}  {amount:.2f} {invoice.currency}", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, f"Total: {invoice_total(invoice):.2f} {invoice.currency}", new_x="LMARGIN", new_y="NEXT")
+    if invoice.notes:
+        pdf.set_font("Helvetica", size=11)
+        pdf.multi_cell(0, 6, invoice.notes)
+    return bytes(pdf.output())
+
+
+def summary_pdf(db: Session, currency: str) -> bytes:
+    pnl = profit_and_loss(db)
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "Luna AI profit and loss", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=12)
+    for key, value in pnl.items():
+        pdf.cell(0, 8, f"{key.replace('_', ' ').title()}: {value:.2f} {currency}", new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())

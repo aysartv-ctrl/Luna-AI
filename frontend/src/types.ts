@@ -6,6 +6,11 @@ export type Health = {
   auth_required: boolean
 }
 
+export type Folder = {
+  id: number
+  name: string
+}
+
 export type ConversationSummary = {
   id: number
   title: string
@@ -37,6 +42,7 @@ export type Memory = {
   content: string
   tags: string
   source: string
+  category?: string
   enabled: boolean
   created_at: string
   updated_at: string
@@ -55,6 +61,10 @@ export type Personality = {
   memory_enabled: boolean
   memory_auto_save: boolean
   memory_max_inject: number
+  fallback_providers?: string
+  context_token_limit?: number
+  memory_retention_days?: number
+  currency?: string
 }
 
 export type Provider = {

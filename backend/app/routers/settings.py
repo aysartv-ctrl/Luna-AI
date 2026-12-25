@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_auth
 from app.config import Settings, get_settings
 from app.database import get_db
+from app.crypto import encrypt_secret
 from app.models import Personality, ProviderConfig
 from app.providers.catalog import PROVIDER_META, list_providers
 from app.schemas import PersonalityOut, PersonalityUpdate, ProviderOut, ProviderUpdate
@@ -49,7 +50,7 @@ def update_provider(
     if payload.clear_api_key:
         row.api_key = None
     elif payload.api_key:
-        row.api_key = payload.api_key.strip()
+        row.api_key = encrypt_secret(payload.api_key.strip())
     if payload.base_url is not None:
         row.base_url = payload.base_url.strip() or None
     if payload.default_model is not None:

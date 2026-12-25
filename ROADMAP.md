@@ -1,17 +1,15 @@
 # Roadmap
 
-## Near term
+## Next
 
-- Optional encryption at rest for provider keys
-- Stronger multi-user accounts on top of the current bearer token
-- Live agent tool execution behind the existing approval gates
-- Provider connectivity tests from the Settings UI
-- Smaller frontend bundles through route-level code splitting
+- Encrypt the full SQLite database, not only provider keys
+- Hosted multi-user identity if Luna is offered as a shared service
+- Optional LLM synthesis after local agent tool runs
+- Code-split the frontend bundle
+- Publish signed desktop installers from native CI runners
 
 ## Later
 
-- Import/export of the full local workspace
-- Richer reminder notifications
-- Plugin interface for additional official providers
-- Accessibility audit and keyboard-shortcut pass
-- Packaged desktop wrapper for one-click local installs
+- Additional official providers
+- Richer invoice templates
+- Offline desktop packaging that bundles the Python runtime

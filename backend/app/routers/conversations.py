@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.auth import require_auth
 from app.database import get_db
-from app.models import Conversation, Message, utcnow
+from app.models import Conversation, ConversationFolder, Message, utcnow
 from app.schemas import ConversationCreate, ConversationOut, ConversationSummary, ConversationUpdate, MessageEdit, MessageOut
 from app.security import sanitize_text
 from app.services.chat import export_conversation
@@ -14,12 +14,43 @@ from app.services.chat import export_conversation
 router = APIRouter(prefix="/api/conversations", tags=["conversations"], dependencies=[Depends(require_auth)])
 
 
+@router.get("/folders")
+def list_folders(db: Session = Depends(get_db)) -> list[dict]:
+    return [{"id": item.id, "name": item.name} for item in db.query(ConversationFolder).order_by(ConversationFolder.name).all()]
+
+
+@router.post("/folders")
+def create_folder(payload: dict, db: Session = Depends(get_db)) -> dict:
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Folder name is required")
+    folder = ConversationFolder(name=name[:120])
+    db.add(folder)
+    db.commit()
+    db.refresh(folder)
+    return {"id": folder.id, "name": folder.name}
+
+
+@router.delete("/folders/{folder_id}")
+def delete_folder(folder_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    folder = db.get(ConversationFolder, folder_id)
+    if folder is None:
+        raise HTTPException(status_code=404, detail="Folder not found")
+    db.query(Conversation).filter(Conversation.folder_id == folder_id).update({"folder_id": None})
+    db.delete(folder)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("", response_model=list[ConversationSummary])
 def list_conversations(
     q: str | None = Query(default=None, max_length=200),
+    folder_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> list[Conversation]:
     query = db.query(Conversation)
+    if folder_id is not None:
+        query = query.filter(Conversation.folder_id == folder_id)
     if q:
         like = f"%{q}%"
         query = query.outerjoin(Message).filter(
@@ -30,7 +61,9 @@ def list_conversations(
 
 @router.post("", response_model=ConversationOut)
 def create_conversation(payload: ConversationCreate, db: Session = Depends(get_db)) -> Conversation:
-    conversation = Conversation(title=payload.title[:200], provider=payload.provider, model=payload.model)
+    conversation = Conversation(
+        title=payload.title[:200], provider=payload.provider, model=payload.model, folder_id=payload.folder_id
+    )
     db.add(conversation)
     db.commit()
     db.refresh(conversation)
@@ -63,6 +96,8 @@ def update_conversation(
         conversation.provider = payload.provider
     if payload.model is not None:
         conversation.model = payload.model
+    if payload.folder_id is not None:
+        conversation.folder_id = payload.folder_id
     conversation.updated_at = utcnow()
     db.commit()
     db.refresh(conversation)

@@ -17,7 +17,16 @@ PROVIDERS = [
     ("openai_compatible", "gpt-4o-mini", None),
 ]
 
-AGENT_TYPES = ["research", "coding", "planning", "business_analysis", "task_execution"]
+AGENT_TYPES = [
+    "research",
+    "coding",
+    "planning",
+    "business_analysis",
+    "task_execution",
+    "data_analysis",
+    "debugging",
+    "quality_assurance",
+]
 
 
 def seed_defaults(db: Session) -> None:
@@ -43,7 +52,7 @@ def seed_defaults(db: Session) -> None:
                 AgentPermission(
                     agent_type=agent_type,
                     can_read=True,
-                    can_write=agent_type in {"planning", "task_execution"},
+                    can_write=agent_type in {"planning", "task_execution", "quality_assurance"},
                     can_delete=False,
                     can_network=False,
                     can_execute=False,

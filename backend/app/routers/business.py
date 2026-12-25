@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import require_auth
 from app.database import get_db
-from app.models import BusinessNote, BusinessTask, Customer, Debt, InventoryItem, Transaction
+from app.models import BusinessNote, BusinessTask, Customer, Debt, InventoryItem, Invoice, InvoiceLine, Sale, Supplier, Transaction
+from app.services.context import get_personality
 from app.schemas import (
     BusinessNoteIn,
     BusinessNoteOut,
@@ -20,7 +21,15 @@ from app.schemas import (
     TransactionIn,
     TransactionOut,
 )
-from app.services.business import export_csv, financial_summary
+from app.services.business import (
+    export_csv,
+    financial_summary,
+    invoice_pdf,
+    invoice_total,
+    normalize_currency,
+    profit_and_loss,
+    summary_pdf,
+)
 
 
 router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(require_auth)])
@@ -262,4 +271,153 @@ def export_business_csv(db: Session = Depends(get_db)) -> Response:
         content=body,
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="luna-business.csv"'},
+    )
+
+
+@router.get("/pnl")
+def pnl(db: Session = Depends(get_db)) -> dict:
+    personality = get_personality(db)
+    data = profit_and_loss(db)
+    data["currency"] = normalize_currency(personality.currency)
+    return data
+
+
+@router.get("/export.pdf")
+def export_pdf(db: Session = Depends(get_db)) -> Response:
+    personality = get_personality(db)
+    body = summary_pdf(db, normalize_currency(personality.currency))
+    return Response(
+        content=body,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="luna-pnl.pdf"'},
+    )
+
+
+@router.get("/suppliers")
+def list_suppliers(db: Session = Depends(get_db)) -> list[dict]:
+    return [
+        {
+            "id": item.id,
+            "name": item.name,
+            "email": item.email,
+            "phone": item.phone,
+            "balance": item.balance,
+            "notes": item.notes,
+            "currency": item.currency,
+        }
+        for item in db.query(Supplier).order_by(Supplier.id.desc()).all()
+    ]
+
+
+@router.post("/suppliers")
+def create_supplier(payload: dict, db: Session = Depends(get_db)) -> dict:
+    item = Supplier(
+        name=str(payload.get("name") or "").strip(),
+        email=str(payload.get("email") or ""),
+        phone=str(payload.get("phone") or ""),
+        balance=float(payload.get("balance") or 0),
+        notes=str(payload.get("notes") or ""),
+        currency=normalize_currency(payload.get("currency")),
+    )
+    if not item.name:
+        raise HTTPException(status_code=400, detail="Supplier name is required")
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "name": item.name, "balance": item.balance, "currency": item.currency}
+
+
+@router.get("/sales")
+def list_sales(db: Session = Depends(get_db)) -> list[dict]:
+    return [
+        {
+            "id": item.id,
+            "item_name": item.item_name,
+            "quantity": item.quantity,
+            "unit_price": item.unit_price,
+            "total": item.total,
+            "currency": item.currency,
+            "customer_id": item.customer_id,
+        }
+        for item in db.query(Sale).order_by(Sale.id.desc()).all()
+    ]
+
+
+@router.post("/sales")
+def create_sale(payload: dict, db: Session = Depends(get_db)) -> dict:
+    quantity = float(payload.get("quantity") or 1)
+    unit_price = float(payload.get("unit_price") or 0)
+    item = Sale(
+        customer_id=payload.get("customer_id"),
+        item_name=str(payload.get("item_name") or "").strip(),
+        quantity=quantity,
+        unit_price=unit_price,
+        total=round(quantity * unit_price, 2),
+        currency=normalize_currency(payload.get("currency")),
+        sold_on=str(payload.get("sold_on") or ""),
+    )
+    if not item.item_name:
+        raise HTTPException(status_code=400, detail="Sale item name is required")
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "item_name": item.item_name, "total": item.total, "currency": item.currency}
+
+
+@router.get("/invoices")
+def list_invoices(db: Session = Depends(get_db)) -> list[dict]:
+    invoices = db.query(Invoice).order_by(Invoice.id.desc()).all()
+    return [
+        {
+            "id": item.id,
+            "number": item.number,
+            "customer_name": item.customer_name,
+            "status": item.status,
+            "currency": item.currency,
+            "total": invoice_total(item),
+        }
+        for item in invoices
+    ]
+
+
+@router.post("/invoices")
+def create_invoice(payload: dict, db: Session = Depends(get_db)) -> dict:
+    lines = payload.get("lines") or []
+    if not isinstance(lines, list) or not lines:
+        raise HTTPException(status_code=400, detail="Invoice lines are required")
+    count = db.query(Invoice).count() + 1
+    invoice = Invoice(
+        number=str(payload.get("number") or f"INV-{count:04d}"),
+        customer_id=payload.get("customer_id"),
+        customer_name=str(payload.get("customer_name") or ""),
+        status=str(payload.get("status") or "draft"),
+        currency=normalize_currency(payload.get("currency")),
+        notes=str(payload.get("notes") or ""),
+    )
+    db.add(invoice)
+    db.commit()
+    db.refresh(invoice)
+    for line in lines:
+        db.add(
+            InvoiceLine(
+                invoice_id=invoice.id,
+                description=str(line.get("description") or "Item"),
+                quantity=float(line.get("quantity") or 1),
+                unit_price=float(line.get("unit_price") or 0),
+            )
+        )
+    db.commit()
+    db.refresh(invoice)
+    return {"id": invoice.id, "number": invoice.number, "total": invoice_total(invoice), "currency": invoice.currency}
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+def invoice_pdf_export(invoice_id: int, db: Session = Depends(get_db)) -> Response:
+    invoice = db.get(Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return Response(
+        content=invoice_pdf(invoice),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{invoice.number}.pdf"'},
     )

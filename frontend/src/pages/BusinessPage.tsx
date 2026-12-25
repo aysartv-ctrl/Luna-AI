@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiJson, downloadUrl } from '../api'
+import type { Personality } from '../types'
 import type { BusinessNote, BusinessTask, Customer, Debt, FinancialSummary, InventoryItem, Transaction } from '../types'
 
 export function BusinessPage() {
@@ -10,6 +11,11 @@ export function BusinessPage() {
   const [inventory, setInventory] = useState<InventoryItem[]>([])
   const [tasks, setTasks] = useState<BusinessTask[]>([])
   const [notes, setNotes] = useState<BusinessNote[]>([])
+  const [currency, setCurrency] = useState('USD')
+  const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string; balance: number }>>([])
+  const [sales, setSales] = useState<Array<{ id: number; item_name: string; total: number; currency: string }>>([])
+  const [invoices, setInvoices] = useState<Array<{ id: number; number: string; total: number; currency: string }>>([])
+  const [pnl, setPnl] = useState<{ gross_profit: number; sales_total: number; currency: string } | null>(null)
 
   async function load() {
     const [nextSummary, nextTransactions, nextDebts, nextCustomers, nextInventory, nextTasks, nextNotes] = await Promise.all([
@@ -28,6 +34,18 @@ export function BusinessPage() {
     setInventory(nextInventory)
     setTasks(nextTasks)
     setNotes(nextNotes)
+    const [nextSuppliers, nextSales, nextInvoices, nextPnl, personality] = await Promise.all([
+      api<Array<{ id: number; name: string; balance: number }>>('/api/business/suppliers'),
+      api<Array<{ id: number; item_name: string; total: number; currency: string }>>('/api/business/sales'),
+      api<Array<{ id: number; number: string; total: number; currency: string }>>('/api/business/invoices'),
+      api<{ gross_profit: number; sales_total: number; currency: string }>('/api/business/pnl'),
+      api<Personality>('/api/personality'),
+    ])
+    setSuppliers(nextSuppliers)
+    setSales(nextSales)
+    setInvoices(nextInvoices)
+    setPnl(nextPnl)
+    setCurrency(personality.currency || 'USD')
   }
 
   useEffect(() => {
@@ -52,14 +70,35 @@ export function BusinessPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Business</h1>
-        <button
-          type="button"
-          className="rounded-xl bg-electric px-3 py-2 text-sm font-medium text-navy-950"
-          onClick={() => downloadUrl('/api/business/export.csv', 'luna-business.csv')}
-        >
-          Export CSV
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={currency}
+            onChange={async (event) => {
+              const next = event.target.value
+              setCurrency(next)
+              await apiJson('/api/personality', 'PUT', { currency: next })
+              await load()
+            }}
+            className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700"
+            aria-label="Currency"
+          >
+            <option value="USD">USD</option>
+            <option value="XCD">XCD</option>
+          </select>
+          <button type="button" className="rounded-xl bg-electric px-3 py-2 text-sm font-medium text-navy-950" onClick={() => downloadUrl('/api/business/export.csv', 'luna-business.csv')}>
+            Export CSV
+          </button>
+          <button type="button" className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-navy-700" onClick={() => downloadUrl('/api/business/export.pdf', 'luna-pnl.pdf')}>
+            Export PDF
+          </button>
+        </div>
       </div>
+      {pnl && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
+          <p className="text-sm text-slate-500">Profit and loss ({pnl.currency})</p>
+          <p className="text-xl font-semibold">{pnl.gross_profit.toFixed(2)} · sales {pnl.sales_total.toFixed(2)}</p>
+        </div>
+      )}
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
@@ -141,6 +180,64 @@ export function BusinessPage() {
         />
       </div>
 
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SimpleForm
+          title="Suppliers"
+          fields={['name', 'balance']}
+          onSubmit={async (data) => {
+            await apiJson('/api/business/suppliers', 'POST', { name: data.get('name'), balance: Number(data.get('balance') || 0), currency })
+            await load()
+          }}
+          items={suppliers.map((item) => `${item.name}: ${item.balance}`)}
+        />
+        <SimpleForm
+          title="Sales"
+          fields={['item_name', 'quantity', 'unit_price']}
+          onSubmit={async (data) => {
+            await apiJson('/api/business/sales', 'POST', {
+              item_name: data.get('item_name'),
+              quantity: Number(data.get('quantity') || 1),
+              unit_price: Number(data.get('unit_price') || 0),
+              currency,
+            })
+            await load()
+          }}
+          items={sales.map((item) => `${item.item_name}: ${item.total} ${item.currency}`)}
+        />
+      </div>
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-700 dark:bg-navy-900">
+        <h2 className="mb-3 font-medium">Invoices</h2>
+        <form
+          className="mb-3 flex flex-wrap gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const data = new FormData(form)
+            const created = await apiJson<{ id: number }>('/api/business/invoices', 'POST', {
+              customer_name: data.get('customer_name'),
+              currency,
+              lines: [{ description: data.get('description'), quantity: Number(data.get('quantity') || 1), unit_price: Number(data.get('unit_price') || 0) }],
+            })
+            form.reset()
+            await load()
+            downloadUrl(`/api/business/invoices/${created.id}/pdf`, 'invoice.pdf')
+          }}
+        >
+          <input name="customer_name" required placeholder="Customer" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <input name="description" required placeholder="Line item" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <input name="quantity" placeholder="Qty" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <input name="unit_price" placeholder="Price" className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-navy-700" />
+          <button type="submit" className="rounded-xl bg-electric px-3 py-2 text-sm font-medium text-navy-950">Create invoice</button>
+        </form>
+        <ul className="space-y-1 text-sm">
+          {invoices.map((item) => (
+            <li key={item.id} className="flex justify-between gap-2">
+              <span>{item.number}: {item.total} {item.currency}</span>
+              <button type="button" className="text-electric" onClick={() => downloadUrl(`/api/business/invoices/${item.id}/pdf`, `${item.number}.pdf`)}>PDF</button>
+            </li>
+          ))}
+        </ul>
+      </section>
       <SimpleForm
         title="Business notes"
         fields={['title', 'content']}
