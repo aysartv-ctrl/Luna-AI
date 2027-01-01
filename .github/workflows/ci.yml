@@ -20,6 +20,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r ../requirements.txt
+      - name: Enable optional export reconciliation
+        if: vars.ROWFOX_EXPORT_CHECKS == 'true'
+        run: |
+          python -m pip install --only-binary=:all: --no-deps rowfox==0.7.7
+          python -I -c "from rowfox.core import compare_files"
       - name: Run pytest
         env:
           STREAM_DELAY_MS: "0"
